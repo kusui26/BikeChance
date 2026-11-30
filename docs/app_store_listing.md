@@ -5,7 +5,7 @@
 - **目的**：App Store Connect の **1.0 の版**に入れる文と設定の下書き（W11 プランの W11-07。開発プラン §9.5）。**利用者が直して App Store Connect に入れる**。入れた後は、入れた文をこの文書に写して正にする
 - **正の所在**：クレジット・免責・通知文の文言の正は `packages/shared/src/attribution.ts`（アプリ・Web・`/v1` と同じ文。下の説明文の「データについて」はそこから写した）。数字（水平・刻み・鮮度の切り・取得の間隔）の正は `packages/shared/src/constants.ts` と `/support`（`apps/web/lib/site/support.ts`）。**食い違ったらコードが正で、この文書を直す**
 - **欄の上限**（2026-11-14 に Apple の App Store Connect ヘルプで確かめた）：名前 2〜30 字、サブタイトル 30 字、プロモーションテキスト 170 字（審査なしでいつでも直せる）、説明 4,000 字、**キーワード 100 バイト**（日本語は 1 字 3 バイト。**1 語 3 字以上**。自分の名前と会社名は検索に既に効くので入れない。**ほかのアプリや会社の名前は入れられない**）。下の数は `len()` と UTF-8 のバイト数で数えた
-- **変更履歴**：**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
+- **変更履歴**：**v0.5（2026-11-30）審査から 2.1（情報が要る）が来た**（11/29 に利用者が受け取った。新しいアプリの申請に、実機の画面収録と 6 項目を求めるもの。不具合の指摘ではない）：§4.5 に英文のメモ（3,770 バイト）と収録の段取り、§6。再提出は利用者（11/30 の時点でまだ）。**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
 
 ---
 
@@ -113,6 +113,45 @@ OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet
 ・対応しているのは、HELLO CYCLING とドコモ・バイクシェアのポートがある地域です（東京都心に多くあります）。
 ```
 
+- **11/29：審査から Guideline 2.1「Information Needed」**（新しいアプリの申請。不具合の指摘ではない）。次の 2 つを、このメモに入れて再提出する：
+  - ①実機・最新の iOS の画面収録。起動から、ふだんの流れを映す。アカウント・投稿・有料の機能は無いので映さなくてよい
+  - ②目的と対象・使い方・外部サービス・地域差・規制と第三者の素材の 6 項目
+- **メモの上限は 4,000 バイト**（Apple の App Store Connect ヘルプ。どの言語でもよい）。日本語は 1 字 3 バイトなので、上の日本語のメモ（614 字 ≒ 1,800 バイト）と英文の両方は入らない → **英文に置き換える**（3,770 バイト。改行を 2 バイトに数えても 3,796）
+- 収録は、出したビルド 1.0 (1) を TestFlight から入れて撮る。`[iPhone model]`・`[version]` には、その iPhone の機種名と iOS の版（設定 → 一般 → 情報）を入れる。動画は「App Review に関する情報」の添付ファイルに入れ（上がらないときは拡張子を小文字の `.mp4` に）、メッセージに一言返してから再提出する
+- 現在地のボタンで許可すると、いる場所が動画に映る。家で撮るなら「許可しない」を選び、許可しなくても使えることを見せる
+
+英文のメモ（11/29）：
+
+```text
+1. SCREEN RECORDING
+The attached screen recording was captured on an [iPhone model] running iOS [version], the latest version available for this device, with the submitted build 1.0 (1) installed from TestFlight. It starts on the Home Screen and goes through the features in section 3. There are no accounts, no user-generated content and no paid content.
+
+2. PURPOSE AND AUDIENCE
+BikeChance shows, like a chance of rain, the probability that you can rent a bike, or return one, when you arrive at a bike-share station ("port") in Japan. It covers HELLO CYCLING and docomo bike share. The current count does not tell you whether a bike or an empty dock will still be there when you arrive, so riders often walk to a port and find it empty or full. BikeChance updates predictions for every port every 5 minutes, from 5 minutes to 3 hours ahead. It is for riders of these services, such as commuters and visitors in Tokyo. It is not an official app of either operator and cannot reserve, rent or return bikes.
+
+3. HOW TO USE
+- On launch, a map around Tokyo Station shows ports colored by availability.
+- In the bar on the map, "したいこと" switches between renting (借りる) and returning (返す), and "到着" sets the arrival time (now, or 15 minutes to 3 hours later). The colors change to the probability at that time.
+- Tap a port to see its current count with the time it was observed, probabilities from 5 minutes to 3 hours ahead, the last 24 hours and the usual pattern by day and hour. The star button adds it to favorites.
+- "ここから行程をチェック" checks a trip: choose when to leave and where to go, then tap "この行程を調べる". It shows the chance to rent at the start and to return at the destination, with nearby ports and walking distances.
+- "お気に入り" on the map lists favorites. "データについて" below the map shows the credits and how fresh the data is.
+- The location button ("現在地へ移動") asks for permission only when tapped and is optional. Reviewers outside Japan: please use the default Tokyo map, because your current location would move the map to an area without ports.
+An internet connection is required. The interface is in Japanese.
+
+4. EXTERNAL SERVICES
+- ODPT (Public Transportation Open Data Center, Japan): station status (GBFS) for HELLO CYCLING and docomo bike share, under CC BY 4.0. This is the core data.
+- Open-Meteo: hourly weather forecasts, used only on our server as an input to the model (not shown in the app). CC BY 4.0, under its free non-commercial terms; the app has no ads or subscriptions.
+- Our backend API (bike-chance.vercel.app) on Vercel, with Supabase for the database and storage. Predictions come from our own machine-learning model; no third-party AI service is used.
+- Apple MapKit: the map, destination search and cycling travel-time estimates.
+No authentication service, payment processor, analytics or advertising SDK is used.
+
+5. REGIONAL DIFFERENCES
+The app is available only on the Japanese App Store, and its content covers ports in Japan only (mostly in Tokyo). It works the same way everywhere; outside Japan, the map shows no ports near your location.
+
+6. REGULATED INDUSTRY AND THIRD-PARTY MATERIAL
+The app is not in a regulated industry. The station data is open data published by ODPT under CC BY 4.0, which allows commercial use with attribution (https://creativecommons.org/licenses/by/4.0/). The app shows the required attribution and ODPT's required notice on the "データについて" screen and in the App Store description. The operators' names are used only to say which services the data covers. No operator logos are used, and the app is not affiliated with or endorsed by OpenStreet Corp. (HELLO CYCLING) or docomo bike share, Inc.
+```
+
 ### 4.6 スクリーンショット（**11/25 に推奨の 5 枚に決めた**。W12 プランの W12-03）
 
 - ~~6.9 インチ（1320 × 2868）だけを入れる~~ → **2026 年に枠が組み替わった**（11/27、Apple の「スクリーンショットの仕様」で確かめた）。「6.9 インチ」の枠は無い：
@@ -145,3 +184,4 @@ OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet
 - **11/21 に決めた**：著作権の名義は**本名**（`2026 ＜本名＞`。販売元に出る名前と同じ表記。名前はこの文書に書かない）
 - **11/25 に決めた**：スクリーンショットは**推奨の 5 枚**（§4.6 の順で入れる）
 - **11/27 に審査に出した**（利用者）。スクリーンショットは新しい枠に合わせた写しで入れた（§4.6）。「ヘッダと検索結果」は空
+- **11/29 に審査から 2.1（情報が要る）が来た**：収録と英文のメモで返す（§4.5）。**再提出は利用者**（11/30 の時点でまだ）
