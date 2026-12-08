@@ -5,7 +5,7 @@
 - **目的**：App Store Connect の **1.0 の版**に入れる文と設定の下書き（W11 プランの W11-07。開発プラン §9.5）。**利用者が直して App Store Connect に入れる**。入れた後は、入れた文をこの文書に写して正にする
 - **正の所在**：クレジット・免責・通知文の文言の正は `packages/shared/src/attribution.ts`（アプリ・Web・`/v1` と同じ文。下の説明文の「データについて」はそこから写した）。数字（水平・刻み・鮮度の切り・取得の間隔）の正は `packages/shared/src/constants.ts` と `/support`（`apps/web/lib/site/support.ts`）。**食い違ったらコードが正で、この文書を直す**
 - **欄の上限**（2026-11-14 に Apple の App Store Connect ヘルプで確かめた）：名前 2〜30 字、サブタイトル 30 字、プロモーションテキスト 170 字（審査なしでいつでも直せる）、説明 4,000 字、**キーワード 100 バイト**（日本語は 1 字 3 バイト。**1 語 3 字以上**。自分の名前と会社名は検索に既に効くので入れない。**ほかのアプリや会社の名前は入れられない**）。下の数は `len()` と UTF-8 のバイト数で数えた
-- **変更履歴**：**v0.5（2026-11-30）審査から 2.1（情報が要る）が来た**（11/29 に利用者が受け取った。新しいアプリの申請に、実機の画面収録と 6 項目を求めるもの。不具合の指摘ではない）：§4.5 に英文のメモ（3,770 バイト）と収録の段取り、§6。再提出は利用者（11/30 の時点でまだ）。**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
+- **変更履歴**：**v0.7（2026-12-07）審査に合格・公開した**（12/6 に合格、12/7 23:48 に利用者が公開。§6）。**v0.6（2026-12-05）再提出した**（利用者）：§4.5 の英文のメモの 3 を画面の表示に合わせて直した（「したいこと」「到着」「お気に入り」「現在地へ移動」は読み上げ用の名前で、画面には出ない）。収録は起動から撮り直し、返信に添付した。§6。**v0.5（2026-11-30）審査から 2.1（情報が要る）が来た**（11/29 に利用者が受け取った。新しいアプリの申請に、実機の画面収録と 6 項目を求めるもの。不具合の指摘ではない）：§4.5 に英文のメモ（3,770 バイト）と収録の段取り、§6。再提出は利用者（11/30 の時点でまだ）。**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
 
 ---
 
@@ -116,11 +116,16 @@ OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet
 - **11/29：審査から Guideline 2.1「Information Needed」**（新しいアプリの申請。不具合の指摘ではない）。次の 2 つを、このメモに入れて再提出する：
   - ①実機・最新の iOS の画面収録。起動から、ふだんの流れを映す。アカウント・投稿・有料の機能は無いので映さなくてよい
   - ②目的と対象・使い方・外部サービス・地域差・規制と第三者の素材の 6 項目
-- **メモの上限は 4,000 バイト**（Apple の App Store Connect ヘルプ。どの言語でもよい）。日本語は 1 字 3 バイトなので、上の日本語のメモ（614 字 ≒ 1,800 バイト）と英文の両方は入らない → **英文に置き換える**（3,770 バイト。改行を 2 バイトに数えても 3,796）
-- 収録は、出したビルド 1.0 (1) を TestFlight から入れて撮る。`[iPhone model]`・`[version]` には、その iPhone の機種名と iOS の版（設定 → 一般 → 情報）を入れる。動画は「App Review に関する情報」の添付ファイルに入れ（上がらないときは拡張子を小文字の `.mp4` に）、メッセージに一言返してから再提出する
+- **メモの上限は 4,000 バイト**（Apple の App Store Connect ヘルプ。どの言語でもよい）。日本語は 1 字 3 バイトなので、上の日本語のメモ（614 字 ≒ 1,800 バイト）と英文の両方は入らない → **英文に置き換える**（12/5 の版は 3,894 バイト。改行を 2 バイトに数えても 3,920）
+- 収録は、出したビルド 1.0 (1) を TestFlight から入れて撮る（**アプリの起動から映す**）。`[iPhone model]`・`[version]` には、その iPhone の機種名と iOS の版（設定 → 一般 → 情報）を入れる。動画は「App Review に関する情報」の添付ファイルに入れ（上がらないときは拡張子を小文字の `.mp4` に）、メッセージに一言返してから再提出する
 - 現在地のボタンで許可すると、いる場所が動画に映る。家で撮るなら「許可しない」を選び、許可しなくても使えることを見せる
 
-英文のメモ（11/29）：
+- **12/5：再提出した**（利用者）。出したもの：
+  - メモ：下の英文（12/5 の版）。11/29 の版の 3 は、画面に出ない名前（「したいこと」「到着」「お気に入り」「現在地へ移動」）で書いていたので、画面の表示（左上の時計のボタン「いまの空き」、先の時刻を選ぶと右に出る「借りる｜返す」、右上の星と矢印のボタン、行程の「選ぶ」）に合わせて直した
+  - 収録：起動から撮り直した（1 回目は地図が開いた所から始まっていた）。58.4 秒を H.264・884×1920・30 fps・音なしの 12.6 MB の `.mp4` にして、「App Reviewに返信」の「ファイルを添付」で送った
+  - 再提出の前に編集できるのは 1 回だけ（Apple のヘルプ）なので、動画とメモをそろえてから「編集」→「審査用に追加」→「App Reviewに再提出」の順にした
+
+英文のメモ（12/5。これを出した）：
 
 ```text
 1. SCREEN RECORDING
@@ -131,11 +136,11 @@ BikeChance shows, like a chance of rain, the probability that you can rent a bik
 
 3. HOW TO USE
 - On launch, a map around Tokyo Station shows ports colored by availability.
-- In the bar on the map, "したいこと" switches between renting (借りる) and returning (返す), and "到着" sets the arrival time (now, or 15 minutes to 3 hours later). The colors change to the probability at that time.
-- Tap a port to see its current count with the time it was observed, probabilities from 5 minutes to 3 hours ahead, the last 24 hours and the usual pattern by day and hour. The star button adds it to favorites.
-- "ここから行程をチェック" checks a trip: choose when to leave and where to go, then tap "この行程を調べる". It shows the chance to rent at the start and to return at the destination, with nearby ports and walking distances.
-- "お気に入り" on the map lists favorites. "データについて" below the map shows the credits and how fresh the data is.
-- The location button ("現在地へ移動") asks for permission only when tapped and is optional. Reviewers outside Japan: please use the default Tokyo map, because your current location would move the map to an area without ports.
+- At the top left, the clock button ("いまの空き") sets the arrival time: now, or 15 minutes to 3 hours later. After you choose a later time, a "借りる | 返す" (rent | return) switch appears next to it, and the colors change to the probability at that time.
+- Tap a port to see its current count with the time it was observed, probabilities from 5 minutes to 3 hours ahead, the last 24 hours and the usual pattern by day and hour. The star at the top adds it to favorites.
+- "ここから行程をチェック" checks a trip: tap "選ぶ" to search for a destination and pick a port near it, choose when to leave, then tap "この行程を調べる". It shows the chance to rent at the start and to return at the destination, with nearby ports and walking distances.
+- At the top right, the star button lists favorites. "データについて" at the bottom shows the credits and how fresh the data is.
+- The arrow button at the top right moves the map to your location. It asks for permission only when tapped and is optional. Reviewers outside Japan: please use the default Tokyo map, because your current location would move the map to an area without ports.
 An internet connection is required. The interface is in Japanese.
 
 4. EXTERNAL SERVICES
@@ -150,6 +155,22 @@ The app is available only on the Japanese App Store, and its content covers port
 
 6. REGULATED INDUSTRY AND THIRD-PARTY MATERIAL
 The app is not in a regulated industry. The station data is open data published by ODPT under CC BY 4.0, which allows commercial use with attribution (https://creativecommons.org/licenses/by/4.0/). The app shows the required attribution and ODPT's required notice on the "データについて" screen and in the App Store description. The operators' names are used only to say which services the data covers. No operator logos are used, and the app is not affiliated with or endorsed by OpenStreet Corp. (HELLO CYCLING) or docomo bike share, Inc.
+```
+
+返信（12/5）：
+
+```text
+Hello,
+
+Thank you for reviewing BikeChance.
+
+We have added the requested information (items 1 to 6) to the Notes field in the App Review Information section, and attached a screen recording to this reply. The recording was captured on an [iPhone model] running iOS [version] with the submitted build 1.0 (1), and it starts by launching the app.
+
+BikeChance has no accounts, user-generated content or paid content, so no demo account is needed.
+
+Please let us know if you need anything else.
+
+Best regards
 ```
 
 ### 4.6 スクリーンショット（**11/25 に推奨の 5 枚に決めた**。W12 プランの W12-03）
@@ -185,3 +206,5 @@ The app is not in a regulated industry. The station data is open data published 
 - **11/25 に決めた**：スクリーンショットは**推奨の 5 枚**（§4.6 の順で入れる）
 - **11/27 に審査に出した**（利用者）。スクリーンショットは新しい枠に合わせた写しで入れた（§4.6）。「ヘッダと検索結果」は空
 - **11/29 に審査から 2.1（情報が要る）が来た**：収録と英文のメモで返す（§4.5）。**再提出は利用者**（11/30 の時点でまだ）
+- **12/5 に再提出した**（利用者）。メモは画面の表示に合わせて直した英文、収録は返信に添付（§4.5）
+- **12/6 に審査に合格した**（版 1.0）。**12/7 23:48 に公開した**（利用者。手動のリリース。App Store に出るまで最大 24 時間）。URL は `https://apps.apple.com/app/bikechance/id6821381371`
