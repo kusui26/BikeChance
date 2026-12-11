@@ -58,11 +58,12 @@ from_base() {
 
 # expect <skip|build> <場面> <前回の SHA> [起動する場所。既定はリポジトリの最上位]
 # EXPECT_PATH を置くと、その PATH で起動する（偽の git を前に挟む場面）
-# EXPECT_ENV を置くと、それを VERCEL_ENV に渡す（既定は空。枝の最初のプレビューの場面で使う）
+# EXPECT_ENV を置くと、それを VERCEL_ENV に渡す（既定は空。枝の最初のプレビューの場面で使う）。
+# VERCEL_TARGET_ENV はいつも空にする（走らせる環境に左右されない。診断の行に値が出る）
 expect() {
   local want="$1" name="$2" previous="$3" dir="${4:-$REPO}" code=0 got
   (cd "$dir" && PATH="${EXPECT_PATH:-$PATH}" VERCEL_GIT_PREVIOUS_SHA="$previous" \
-    VERCEL_ENV="${EXPECT_ENV:-}" bash "$SCRIPT" >"$WORK/out" 2>&1) || code=$?
+    VERCEL_ENV="${EXPECT_ENV:-}" VERCEL_TARGET_ENV="" bash "$SCRIPT" >"$WORK/out" 2>&1) || code=$?
   case "$code" in 0) got=skip ;; 1) got=build ;; *) got="落ちた（終了コード ${code}）" ;; esac
   if [[ "$got" == "$want" ]]; then
     echo "ok    $name"
@@ -70,6 +71,29 @@ expect() {
     echo "FAIL  ${name}：期待 ${want}、実際 ${got}"
     sed 's/^/        /' "$WORK/out"
     FAILED=$((FAILED + 1))
+  fi
+}
+
+# expect_log <含むはずの文字列> <場面>：直前の expect の出力（標準出力と標準エラー）にその文字列がある
+expect_log() {
+  if grep -qF -- "$1" "$WORK/out"; then
+    echo "ok    $2"
+  else
+    echo "FAIL  ${2}：出力に「${1}」が無い"
+    sed 's/^/        /' "$WORK/out"
+    FAILED=$((FAILED + 1))
+  fi
+}
+
+# expect_no_url <場面>：直前の expect の出力に URL（`://`）が無い。Vercel のクローンの `origin` の
+# URL は認証の情報を含みうるので、診断の行にも git のエラー文にも出さない（PR C・所見 236）
+expect_no_url() {
+  if grep -qF -- "://" "$WORK/out"; then
+    echo "FAIL  ${1}：出力に URL がある"
+    sed 's/^/        /' "$WORK/out"
+    FAILED=$((FAILED + 1))
+  else
+    echo "ok    $1"
   fi
 }
 
@@ -197,8 +221,17 @@ first_preview_compares_with_main() {
   git -C "$clone" checkout -q -b docs-branch origin/main
   touch_files_in "$clone" docs/plan.md
   EXPECT_ENV=preview expect skip "文書だけの枝の最初のプレビュー" "" "$clone"
+  # 浅いクローンかの値は見ない（履歴が深さ 10 より短いので、ここのクローンは浅くならない）
+  expect_log "段 1：VERCEL_ENV=preview・VERCEL_TARGET_ENV=空・origin ある・浅いクローン " \
+    "  段 1 の行（値・origin の有無・浅いクローンか）"
+  expect_log "段 2：main を深さ 50 で取ってきた" "  段 2 の行"
+  expect_log "段 3：main との分岐点 " "  段 3 の行（分岐点）"
+  expect_no_url "  URL を出さない（分岐点が取れたとき）"
   EXPECT_ENV=production expect build "本番で前回が無い（プロジェクトの最初のデプロイ）" "" "$clone"
+  expect_log "段 1 で止まる：VERCEL_ENV が preview でない" "  段 1 で止まる行（production）"
   expect build "VERCEL_ENV が無い" "" "$clone"
+  expect_log "段 1：VERCEL_ENV=空・" "  段 1 の行（VERCEL_ENV が空）"
+  expect_log "段 1 で止まる：VERCEL_ENV が preview でない" "  段 1 で止まる行（空）"
   git -C "$clone" checkout -q -b code-branch origin/main
   touch_files_in "$clone" apps/web/app/page.tsx
   EXPECT_ENV=preview expect build "コードの枝の最初のプレビュー" "" "$clone"
@@ -211,10 +244,15 @@ first_preview_compares_with_main() {
   git -C "$REPO" checkout -q --detach "$BASE"
   git -C "$clone" remote remove origin
   EXPECT_ENV=preview expect build "origin が無い（main を取ってこられない）" "" "$clone"
+  expect_log "・origin 無い・" "  段 1 の行（origin が無い）"
+  expect_log "段 2 で止まる：main を取ってこられない（git fetch の終了コード " "  段 2 で止まる行"
+  expect_no_url "  URL を出さない（取ってこられないとき）"
   git -C "$clone" remote add origin "file://$REPO"
   git -C "$clone" checkout -q --orphan unrelated && git -C "$clone" rm -rqf . &&
     touch_files_in "$clone" docs/other.md
   EXPECT_ENV=preview expect build "main と分岐点の無い枝" "" "$clone"
+  expect_log "段 3 で止まる：main との分岐点が取れない（git merge-base の終了コード 1・" "  段 3 で止まる行"
+  expect_no_url "  URL を出さない（分岐点が無いとき）"
 }
 
 # 別のクローンでファイルを変えてコミットする（`touch_files` と同じ。リポジトリを選べる）
