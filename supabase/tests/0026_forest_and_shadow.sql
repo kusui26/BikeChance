@@ -107,7 +107,7 @@ select is(
 );
 select is(
   (select value from public.app_config where key = 'forest_stale_days'),
-  '77', '森の閾値はいま一時的に 77 日（0067。0066 の 70 日 ＋ 1 週。次の森の昇格の後に 42 日へ戻す）'
+  '42', '森の閾値は既定の 42 日に戻した（0068。次の森を 2026-12-14 に昇格した。0067 までは一時的に延ばしていた）'
 );
 select is(
   (select value from public.app_config where key = 'shadow_fail_cycles'),
