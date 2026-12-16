@@ -21,7 +21,8 @@
  */
 import { jstDate, shiftDate } from "@bikechance/shared";
 import type { DispatchPort, JobRunRecord } from "./dispatch-port";
-import { isJobError, toJobFailure, type JobFailure } from "./errors";
+import { failureOf, finishRun, startRun } from "./dispatch-record";
+import type { JobFailure } from "./errors";
 import type { DailyWorkflow, GitHubPort } from "./github-dispatch";
 
 export const DAILY_DISPATCH_JOB_NAME = "dispatch_daily";
@@ -233,11 +234,6 @@ const failedSummary = (error: JobFailure): DispatchSummary => ({
   error,
 });
 
-const failureOf = (params: DispatchParams, cause: unknown): JobFailure =>
-  isJobError(cause)
-    ? cause.failure
-    : toJobFailure({ phase: "unknown", cause, secrets: params.secrets });
-
 /** 読んで、決めて、（要れば）起こす。 */
 const decideAndAct = async (params: DispatchParams, run_id: number): Promise<Outcome> => {
   const since = jstMidnight(shiftDate(jstDate(params.now), -1));
@@ -245,28 +241,13 @@ const decideAndAct = async (params: DispatchParams, run_id: number): Promise<Out
   return act(params, dailyStateOf(rows, { now: params.now, run_id }));
 };
 
-/**
- * 記録する。**失敗は返す**——起こした後に記録できなければ、次の回が「今日起こした」を読めず
- * 二重に起こしうるので、ルートは 500 を返す（Vercel Observability の失敗の率に出す）。
- */
-const record = async (
-  params: DispatchParams,
-  run_id: number,
-  status: "ok" | "failed" | "skipped",
-  detail: Record<string, unknown>,
-): Promise<JobFailure | null> =>
-  params.db.jobFinished(run_id, status, detail).then(
-    () => null,
-    (cause: unknown) => failureOf(params, cause),
-  );
-
 const finishOk = async (
   params: DispatchParams,
   run_id: number,
   outcome: Outcome,
 ): Promise<DispatchSummary> => {
   const status = actionOf(outcome) === "skipped" ? "skipped" : "ok";
-  return summaryOf(outcome, await record(params, run_id, status, detailOf(outcome)));
+  return summaryOf(outcome, await finishRun(params, run_id, status, detailOf(outcome)));
 };
 
 const finishFailed = async (
@@ -274,19 +255,16 @@ const finishFailed = async (
   run_id: number,
   error: JobFailure,
 ): Promise<DispatchSummary> => {
-  await record(params, run_id, "failed", { action: null, error });
+  await finishRun(params, run_id, "failed", { action: null, error });
   return failedSummary(error);
 };
-
-const startRun = async (params: DispatchParams): Promise<number | JobFailure> =>
-  params.db.jobStarted(DAILY_DISPATCH_JOB_NAME).catch((cause: unknown) => failureOf(params, cause));
 
 /**
  * 日次の枠を起こす本体。**記録を始められなければ起こさない**——`job_runs` が冪等の鍵なので、
  * 記録の無いまま起こすと、次の回が同じワークフローをもう 1 度起こしうる。
  */
 export const dispatchDaily = async (params: DispatchParams): Promise<DispatchSummary> => {
-  const started = await startRun(params);
+  const started = await startRun(params, DAILY_DISPATCH_JOB_NAME);
   if (typeof started !== "number") {
     return failedSummary(started);
   }

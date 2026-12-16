@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { isJobError } from "./errors";
-import { DAILY_WORKFLOWS, countActiveRuns, createGitHubPort } from "./github-dispatch";
+import {
+  DAILY_WORKFLOWS,
+  WEEKLY_REFIT_WORKFLOW,
+  countActiveRuns,
+  createGitHubPort,
+} from "./github-dispatch";
 
 const TOKEN = "test-dispatch-token-value-0123456789";
 const REPOSITORY = "owner/repo";
@@ -77,6 +82,19 @@ describe("GitHub の API の呼び方", () => {
     expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ ref: "main", inputs: {} });
   });
 
+  it("**月曜の当てはめ直しは入力を渡して起こす**（最終学習日と、試しの形にしないこと）", async () => {
+    const { fetch, calls } = fakeFetch(() => new Response(null, { status: 204 }));
+    const port = createGitHubPort({ token: TOKEN, repository: REPOSITORY, fetch });
+    await port.dispatch(WEEKLY_REFIT_WORKFLOW, { to_date: "2026-12-20", trial: "false" });
+    expect(calls[0]?.url).toBe(
+      "https://api.github.com/repos/owner/repo/actions/workflows/weekly-refit.yml/dispatches",
+    );
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      ref: "main",
+      inputs: { to_date: "2026-12-20", trial: "false" },
+    });
+  });
+
   it("**204 でなければ投げる**（状態を残し、本文と URL は残さない）", async () => {
     const { fetch } = fakeFetch(
       () =>
@@ -128,5 +146,28 @@ describe("起こすワークフローの前提（D-50）", () => {
     expect(text).toMatch(/^\s{6}date:\s*$/m);
     expect(text).toContain("空なら前日");
     expect(text).toMatch(/required: false/);
+  });
+});
+
+describe("月曜の当てはめ直しのワークフローの前提（D-52）", () => {
+  const text = readFileSync(
+    fileURLToPath(
+      new URL(`../../../../.github/workflows/${WEEKLY_REFIT_WORKFLOW}`, import.meta.url),
+    ),
+    "utf8",
+  );
+
+  it("workflow_dispatch で起こせ、渡す入力（to_date・trial）を受ける", () => {
+    expect(text).toMatch(/^\s{2}workflow_dispatch:\s*$/m);
+    expect(text).toMatch(/^\s{6}to_date:\s*$/m);
+    expect(text).toMatch(/^\s{6}trial:\s*$/m);
+  });
+
+  it("**手で起こす回は既定で試しの形**（だから Cron は trial に false を渡す）", () => {
+    expect(text).toMatch(/trial:[\s\S]*?type: boolean[\s\S]*?default: true/);
+  });
+
+  it("**手で起こす回では --skip-if-done を付けない**（Cron の回は自分で済んだかを見る）", () => {
+    expect(text).toContain("SKIP_IF_DONE: ${{ github.event_name == 'schedule' }}");
   });
 });

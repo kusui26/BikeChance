@@ -11,7 +11,7 @@ import {
 } from "./daily-dispatch";
 import type { DispatchPort, JobRunRecord } from "./dispatch-port";
 import { JobError } from "./errors";
-import type { DailyWorkflow, GitHubPort } from "./github-dispatch";
+import type { DailyWorkflow, GitHubPort, Workflow } from "./github-dispatch";
 
 /** 2026-11-30（月）10:15:20 JST。昨日は 11-29 */
 const NOW = new Date("2026-11-30T01:15:20.000Z");
@@ -197,8 +197,8 @@ describe("何を起こすか", () => {
 type Fake = {
   readonly params: DispatchParams;
   readonly finished: { status: string; detail: Record<string, unknown> }[];
-  readonly dispatched: DailyWorkflow[];
-  readonly asked: DailyWorkflow[];
+  readonly dispatched: Workflow[];
+  readonly asked: Workflow[];
 };
 
 const fake = (
@@ -211,8 +211,8 @@ const fake = (
   } = {},
 ): Fake => {
   const finished: { status: string; detail: Record<string, unknown> }[] = [];
-  const dispatched: DailyWorkflow[] = [];
-  const asked: DailyWorkflow[] = [];
+  const dispatched: Workflow[] = [];
+  const asked: Workflow[] = [];
   const db: DispatchPort = {
     jobStarted: async () => {
       if (overrides.startThrows) throw overrides.startThrows;
