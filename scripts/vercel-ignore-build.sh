@@ -36,9 +36,13 @@
 #   * **枝の最初のプレビュー**（前回が無い）は、**`main` を浅く取ってきて分岐点と比べる**（W8-08）。
 #     取れなければ（取ってくる口が無い・分岐点が深さの外）今までどおりビルドする。**本番で前回が
 #     無いのはプロジェクトの最初のデプロイだけ**なので、この道はプレビューに限る
-#   * **枝の最初のプレビューは、段ごとの結果を標準エラーに 1 行ずつ出す**（W14 の PR C・所見 236。
-#     Vercel では分岐点が取れず、作りどおりビルドに倒れている）。出すのは `VERCEL_ENV`・
-#     `VERCEL_TARGET_ENV` の値・`origin` の有無・浅いクローンか・git の終了コードだけで、
+#   * **取ってくる先**：`origin` があればそれ。**Vercel のクローンには `origin` が無い**（所見 254）
+#     ので、無ければ Vercel が渡す `VERCEL_GIT_PROVIDER`（`github`）・`VERCEL_GIT_REPO_OWNER`・
+#     `VERCEL_GIT_REPO_SLUG` から**公開のリポジトリの URL** を組む（認証を付けない。リポジトリは
+#     公開。W15 の PR C2・W15-05）。どちらも無ければ今までどおりビルドする
+#   * **枝の最初のプレビューは、段ごとの結果を標準エラーに 1 行ずつ出す**（W14 の PR C・所見 236）。
+#     出すのは `VERCEL_ENV`・`VERCEL_TARGET_ENV` の値・`origin` の有無・浅いクローンか・
+#     取ってくる先の種類（origin・公開の URL・無い）・git の終了コードだけで、
 #     **URL と git のエラー文は出さない**——Vercel のクローンの `origin` は認証の情報を含みうる
 #   * **ビルドする**：前回が無く分岐点も取れない・前回がクローン（深さ 10）に無い・
 #     差分が取れない・**差分が空**（同じコミットの Redeploy。環境変数を変えた後の
@@ -77,6 +81,12 @@ is_outside_build() {
 # 枝の最初のプレビューで `main` から取ってくる深さ。PR の枝は数コミットなので、分岐点が入る
 MAIN_FETCH_DEPTH=50
 
+# `origin` が無いときに `main` を取ってくる、公開のリポジトリの置き場（所見 254）
+GITHUB_URL_BASE="https://github.com"
+
+# 公開の URL を待つ秒数の目安：この秒数のあいだ 1 バイト/秒を下回ったら git が諦める（止まったまま待たない）
+FETCH_LOW_SPEED_TIME_S=30
+
 # 診断の行は標準エラーへ（`first_preview_base` の標準出力は、呼ぶ側が分岐点の SHA として受け取る）
 diag() {
   echo "$1" >&2
@@ -92,17 +102,47 @@ shallow_state() {
   git rev-parse --is-shallow-repository 2>/dev/null || echo 不明
 }
 
+# owner・slug として受け付ける形（GitHub の名前に使える文字だけ。`-` で始まると git のオプションに読まれる）
+is_repo_name() {
+  [[ "$1" =~ ^[A-Za-z0-9_.][A-Za-z0-9_.-]*$ ]]
+}
+
+# `main` を取ってくる先の種類（origin・公開の URL・無い）。診断の行に出す名前で、URL ではない
+main_source() {
+  if git remote get-url origin >/dev/null 2>&1; then
+    echo origin
+  elif [[ "${VERCEL_GIT_PROVIDER:-}" == "github" ]] && is_repo_name "${VERCEL_GIT_REPO_OWNER:-}" &&
+    is_repo_name "${VERCEL_GIT_REPO_SLUG:-}"; then
+    echo "公開の URL"
+  else
+    echo 無い
+  fi
+}
+
+# 取ってくる先を git に渡す形（`origin` か、公開のリポジトリの URL）。**出力に URL が入るので診断に渡さない**
+main_remote() {
+  if [[ "$1" == origin ]]; then
+    echo origin
+  else
+    echo "${GITHUB_URL_BASE}/${VERCEL_GIT_REPO_OWNER}/${VERCEL_GIT_REPO_SLUG}.git"
+  fi
+}
+
 # **枝の最初のプレビュー**の比べる相手：`main` との分岐点。取れなければ SHA を出さずに失敗する
 # （呼ぶ側がビルドにする）。失敗しうる命令はすべて `||` の中に置く（ERR の trap に掛けない）。
 # 段ごとの結果は `diag` で標準エラーへ（所見 236 の、どの段で落ちるかを読むため）
 first_preview_base() {
-  local base code=0
-  diag "枝の最初のプレビュー 段 1：VERCEL_ENV=${VERCEL_ENV:-空}・VERCEL_TARGET_ENV=${VERCEL_TARGET_ENV:-空}・origin $(origin_state)・浅いクローン $(shallow_state)"
+  local base from code=0
+  from="$(main_source)"
+  diag "枝の最初のプレビュー 段 1：VERCEL_ENV=${VERCEL_ENV:-空}・VERCEL_TARGET_ENV=${VERCEL_TARGET_ENV:-空}・origin $(origin_state)・浅いクローン $(shallow_state)・取ってくる先 ${from}"
   [[ "${VERCEL_ENV:-}" == "preview" ]] || { diag "段 1 で止まる：VERCEL_ENV が preview でない"; return 1; }
-  git fetch --quiet --no-tags --depth="$MAIN_FETCH_DEPTH" origin \
+  [[ "$from" != 無い ]] || { diag "段 2 で止まる：main を取ってくる先が無い（origin も、GitHub の owner・slug も無い）"; return 1; }
+  # 公開の URL で認証を求められても尋ねない（Vercel に答える人はいない）。遅すぎる取得は諦める
+  GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1 -c http.lowSpeedTime="$FETCH_LOW_SPEED_TIME_S" \
+    fetch --quiet --no-tags --depth="$MAIN_FETCH_DEPTH" "$(main_remote "$from")" \
     "+refs/heads/main:refs/remotes/origin/main" 2>/dev/null || code=$?
-  ((code == 0)) || { diag "段 2 で止まる：main を取ってこられない（git fetch の終了コード ${code}）"; return 1; }
-  diag "段 2：main を深さ ${MAIN_FETCH_DEPTH} で取ってきた"
+  ((code == 0)) || { diag "段 2 で止まる：main を取ってこられない（${from}。git fetch の終了コード ${code}）"; return 1; }
+  diag "段 2：main を深さ ${MAIN_FETCH_DEPTH} で取ってきた（${from}）"
   base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)" || code=$?
   ((code == 0)) || {
     diag "段 3 で止まる：main との分岐点が取れない（git merge-base の終了コード ${code}・HEAD から辿れるコミット $(git rev-list --count HEAD 2>/dev/null || echo 不明) 個）"

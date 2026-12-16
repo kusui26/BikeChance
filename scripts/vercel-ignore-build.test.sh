@@ -59,11 +59,15 @@ from_base() {
 # expect <skip|build> <場面> <前回の SHA> [起動する場所。既定はリポジトリの最上位]
 # EXPECT_PATH を置くと、その PATH で起動する（偽の git を前に挟む場面）
 # EXPECT_ENV を置くと、それを VERCEL_ENV に渡す（既定は空。枝の最初のプレビューの場面で使う）。
+# EXPECT_PROVIDER・EXPECT_OWNER・EXPECT_SLUG は VERCEL_GIT_PROVIDER・VERCEL_GIT_REPO_OWNER・
+# VERCEL_GIT_REPO_SLUG に渡す（既定は空。`origin` の無いクローンで公開の URL から取る場面。所見 254）。
 # VERCEL_TARGET_ENV はいつも空にする（走らせる環境に左右されない。診断の行に値が出る）
 expect() {
   local want="$1" name="$2" previous="$3" dir="${4:-$REPO}" code=0 got
   (cd "$dir" && PATH="${EXPECT_PATH:-$PATH}" VERCEL_GIT_PREVIOUS_SHA="$previous" \
-    VERCEL_ENV="${EXPECT_ENV:-}" VERCEL_TARGET_ENV="" bash "$SCRIPT" >"$WORK/out" 2>&1) || code=$?
+    VERCEL_ENV="${EXPECT_ENV:-}" VERCEL_TARGET_ENV="" VERCEL_GIT_PROVIDER="${EXPECT_PROVIDER:-}" \
+    VERCEL_GIT_REPO_OWNER="${EXPECT_OWNER:-}" VERCEL_GIT_REPO_SLUG="${EXPECT_SLUG:-}" \
+    bash "$SCRIPT" >"$WORK/out" 2>&1) || code=$?
   case "$code" in 0) got=skip ;; 1) got=build ;; *) got="落ちた（終了コード ${code}）" ;; esac
   if [[ "$got" == "$want" ]]; then
     echo "ok    $name"
@@ -224,7 +228,8 @@ first_preview_compares_with_main() {
   # 浅いクローンかの値は見ない（履歴が深さ 10 より短いので、ここのクローンは浅くならない）
   expect_log "段 1：VERCEL_ENV=preview・VERCEL_TARGET_ENV=空・origin ある・浅いクローン " \
     "  段 1 の行（値・origin の有無・浅いクローンか）"
-  expect_log "段 2：main を深さ 50 で取ってきた" "  段 2 の行"
+  expect_log "・取ってくる先 origin" "  段 1 の行（取ってくる先 origin）"
+  expect_log "段 2：main を深さ 50 で取ってきた（origin）" "  段 2 の行"
   expect_log "段 3：main との分岐点 " "  段 3 の行（分岐点）"
   expect_no_url "  URL を出さない（分岐点が取れたとき）"
   EXPECT_ENV=production expect build "本番で前回が無い（プロジェクトの最初のデプロイ）" "" "$clone"
@@ -243,16 +248,51 @@ first_preview_compares_with_main() {
   EXPECT_ENV=preview expect skip "main が先に進んでも、枝の変更（iOS だけ）だけを見る" "" "$clone"
   git -C "$REPO" checkout -q --detach "$BASE"
   git -C "$clone" remote remove origin
-  EXPECT_ENV=preview expect build "origin が無い（main を取ってこられない）" "" "$clone"
+  EXPECT_ENV=preview expect build "origin も owner・slug も無い（取ってくる先が無い）" "" "$clone"
   expect_log "・origin 無い・" "  段 1 の行（origin が無い）"
-  expect_log "段 2 で止まる：main を取ってこられない（git fetch の終了コード " "  段 2 で止まる行"
-  expect_no_url "  URL を出さない（取ってこられないとき）"
+  expect_log "・取ってくる先 無い" "  段 1 の行（取ってくる先 無い）"
+  expect_log "段 2 で止まる：main を取ってくる先が無い" "  段 2 で止まる行（取ってくる先が無い）"
+  first_preview_without_origin "$clone"
   git -C "$clone" remote add origin "file://$REPO"
   git -C "$clone" checkout -q --orphan unrelated && git -C "$clone" rm -rqf . &&
     touch_files_in "$clone" docs/other.md
   EXPECT_ENV=preview expect build "main と分岐点の無い枝" "" "$clone"
   expect_log "段 3 で止まる：main との分岐点が取れない（git merge-base の終了コード 1・" "  段 3 で止まる行"
   expect_no_url "  URL を出さない（分岐点が無いとき）"
+}
+
+# **Vercel のクローンには `origin` が無い**（所見 254）。owner・slug から組んだ公開の URL で
+# `main` を取る。検査では git の `url.<base>.insteadOf` を環境変数（GIT_CONFIG_COUNT など）で渡し、
+# その URL を手元のリポジトリ（`file://`）に向ける——台本に検査のための口を作らず、ネットにも出ない。
+# 呼ぶ時点で、クローンは iOS だけの枝にいて、手元の main はコードの変更で先に進んでいる
+first_preview_without_origin() {
+  local clone="$1" url="https://github.com/owner/repo.git"
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$REPO.insteadOf" GIT_CONFIG_VALUE_0="$url"
+  export EXPECT_ENV=preview EXPECT_PROVIDER=github EXPECT_OWNER=owner EXPECT_SLUG=repo
+  expect skip "origin が無く公開の URL から main を取る（iOS だけの枝）" "" "$clone"
+  expect_log "・origin 無い・浅いクローン " "  段 1 の行（origin が無い）"
+  expect_log "・取ってくる先 公開の URL" "  段 1 の行（取ってくる先 公開の URL）"
+  expect_log "段 2：main を深さ 50 で取ってきた（公開の URL）" "  段 2 の行（公開の URL）"
+  expect_log "段 3：main との分岐点 " "  段 3 の行（公開の URL）"
+  expect_no_url "  URL を出さない（公開の URL から取れたとき）"
+  git -C "$clone" checkout -q docs-branch
+  expect skip "origin が無く公開の URL から main を取る（文書だけの枝）" "" "$clone"
+  git -C "$clone" checkout -q code-branch
+  expect build "origin が無く公開の URL から main を取る（コードの枝）" "" "$clone"
+  expect_log "段 3：main との分岐点 " "  段 3 の行（コードの枝）"
+  EXPECT_ENV=production expect build "公開の URL が使えても、本番で前回が無ければビルド" "" "$clone"
+  git -C "$clone" checkout -q ios-branch
+  EXPECT_PROVIDER=gitlab expect build "GitHub でない（公開の URL を組まない）" "" "$clone"
+  expect_log "・取ってくる先 無い" "  段 1 の行（GitHub でない）"
+  EXPECT_SLUG="" expect build "slug が無い" "" "$clone"
+  EXPECT_OWNER="--upload-pack=touch" expect build "owner が - で始まる（オプションに読ませない）" "" "$clone"
+  expect_log "・取ってくる先 無い" "  段 1 の行（owner の形が違う）"
+  EXPECT_OWNER="owner/other" expect build "owner に / がある" "" "$clone"
+  # 置き換え先を無いリポジトリにする（置き換えを外すと本物の GitHub に出てしまう）
+  GIT_CONFIG_KEY_0="url.file://$WORK/missing.insteadOf" expect build "公開の URL から取ってこられない" "" "$clone"
+  expect_log "段 2 で止まる：main を取ってこられない（公開の URL。git fetch の終了コード " "  段 2 で止まる行（公開の URL）"
+  expect_no_url "  URL を出さない（公開の URL から取ってこられないとき）"
+  unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 EXPECT_ENV EXPECT_PROVIDER EXPECT_OWNER EXPECT_SLUG
 }
 
 # 別のクローンでファイルを変えてコミットする（`touch_files` と同じ。リポジトリを選べる）
