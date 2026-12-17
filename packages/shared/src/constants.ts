@@ -354,6 +354,20 @@ export const DAILY_DISPATCH_CRONS = ["15 1 * * *", "35 1 * * *"] as const;
 /** 日次の枠を起こすルートの上限（秒）。DB を 3 回・GitHub の API を最大 2 回呼ぶだけ。 */
 export const DAILY_DISPATCH_MAX_DURATION_S = 60;
 
+/**
+ * 月曜の当てはめ直しを起こす Cron（UTC。`/api/jobs/weekly-dispatch`。開発プランの D-52、W15-06）。
+ * **月曜 10:45 JST。**
+ *
+ * GitHub の定時（`weekly-refit.yml` の月曜 01:30 UTC＝10:30 JST）は 6 週続けて 15:00 までに来ず、
+ * 何時間も遅れて来る（W15 プランの所見 258）。**日次の枠の 2 回目（10:35）の後**に、その日曜の回が
+ * まだ済んでいなければ起こす（日曜の枠はワークフローの前提の門が待つ。D-45）。定時の回に来る余地を
+ * 15 分だけ残す。Web のサービスの仕事なので、推論（ML のサービス）とインスタンスを共有しない。
+ */
+export const WEEKLY_DISPATCH_CRON = "45 1 * * 1";
+
+/** 月曜の当てはめ直しを起こすルートの上限（秒）。DB を 3 回・GitHub の API を最大 2 回呼ぶだけ。 */
+export const WEEKLY_DISPATCH_MAX_DURATION_S = 60;
+
 /** GitHub の API の 1 要求の時間切れ（ミリ秒）。2 回呼んでも上限（60 秒）に十分収まる。 */
 export const GITHUB_API_TIMEOUT_MS = 10_000;
 

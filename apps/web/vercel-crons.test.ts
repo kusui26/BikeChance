@@ -22,6 +22,7 @@ import {
   SYSTEMS,
   SYSTEM_IDS,
   WEATHER_CATCH_UP_CRON,
+  WEEKLY_DISPATCH_CRON,
 } from "@bikechance/shared";
 
 const COLLECT_PATH_PREFIX = "/api/jobs/collect/";
@@ -29,6 +30,7 @@ const SYNC_PATH_PREFIX = "/api/jobs/sync-stations/";
 const WEATHER_PATH = "/api/jobs/archive-weather";
 const WEATHER_CATCH_UP_PATH = "/api/jobs/weather-catch-up";
 const DAILY_DISPATCH_PATH = "/api/jobs/daily-dispatch";
+const WEEKLY_DISPATCH_PATH = "/api/jobs/weekly-dispatch";
 const COMPACT_PATH = "/ml/compact";
 const INFER_PATH_PREFIX = "/ml/infer/";
 const REFERENCE_PATH = "/ml/reference";
@@ -387,6 +389,32 @@ describe("vercel.json の日次の枠を起こす Cron（W13 の PR D、開発�
   it("ML のサービスの道ではない（推論とインスタンスを共有しない）", () => {
     expect(DAILY_DISPATCH_PATH.startsWith(ML_PATH_PREFIX)).toBe(false);
     expect(readCrons(ML_PATH_PREFIX).map((cron) => cron.path)).not.toContain(DAILY_DISPATCH_PATH);
+  });
+});
+
+describe("vercel.json の月曜の当てはめ直しを起こす Cron（W15-06、開発プランの D-52）", () => {
+  it("**ちょうど 1 本**あり、スケジュールが共有定数と一致する", () => {
+    const schedules = readCrons(WEEKLY_DISPATCH_PATH).map((cron) => cron.schedule);
+    expect(schedules).toEqual([WEEKLY_DISPATCH_CRON]);
+  });
+
+  it("**月曜だけ**、10:45 JST（UTC でも月曜。JST の 09:00 より後なので日付がずれない）", () => {
+    const [, , day_of_month, month, day_of_week] = WEEKLY_DISPATCH_CRON.split(" ");
+    expect([day_of_month, month, day_of_week]).toEqual(["*", "*", "1"]);
+    expect(jstTimeOf(WEEKLY_DISPATCH_CRON)).toBe("10:45");
+  });
+
+  it("**GitHub の定時（10:30 JST）と日次の枠の 2 回目（10:35 JST）より後**", () => {
+    const github_times = workflowCrons("weekly-refit.yml").map(jstTimeOf);
+    expect(github_times).toEqual(["10:30"]);
+    const after = [...github_times, ...DAILY_DISPATCH_CRONS.map(jstTimeOf)];
+    for (const time of after) {
+      expect(jstTimeOf(WEEKLY_DISPATCH_CRON) > time, time).toBe(true);
+    }
+  });
+
+  it("ML のサービスの道ではない（推論とインスタンスを共有しない）", () => {
+    expect(WEEKLY_DISPATCH_PATH.startsWith(ML_PATH_PREFIX)).toBe(false);
   });
 });
 

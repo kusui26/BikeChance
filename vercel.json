@@ -64,6 +64,10 @@
       "schedule": "35 1 * * *"
     },
     {
+      "path": "/api/jobs/weekly-dispatch",
+      "schedule": "45 1 * * 1"
+    },
+    {
       "path": "/ml/weather",
       "schedule": "29 * * * *"
     },

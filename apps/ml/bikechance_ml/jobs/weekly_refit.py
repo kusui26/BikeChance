@@ -29,6 +29,10 @@ GitHub の定時は何時間も遅れて来ることがあり、手で起こし�
 置き直すと、**人が読んだ記録と実物が黙って食い違う**。手で起こす回は付けない（失敗の後のやり直し
 に要る）。
 
+**既定の最終学習日は「直近の日曜」**（今日を含まない。W15 プランの所見 258）。「昨日」にすると、
+定時が JST の日付を越えて遅れて来たとき（12/15 は火曜 01:16）に別の日として扱われ、`--skip-if-done`
+が効かない——月曜の分を門が待って時間切れになるか、門が待てれば月曜までのデータで当てはめ直す。
+
 **試しの形**（`--trial`）は**何も書かない**：置かず・登録せず・`job_runs` にも残さない。合成器は
 手元に集めた部品で組み、試し打ちは今の shadow で叩く（候補は登録していないので本番の口で
 引けない）。**PR を開くのはワークフロー**（`weekly-refit.yml`）で、ここは記録のファイルを書くまで。
@@ -58,7 +62,7 @@ from bikechance_ml.baselines import artifact as baseline_artifact
 from bikechance_ml.config import read_config, read_storage_config
 from bikechance_ml.eval import harness
 from bikechance_ml.eval.report import render_markdown
-from bikechance_ml.features.grid import features_path, jst_date, jst_yesterday
+from bikechance_ml.features.grid import features_path, jst_date
 from bikechance_ml.io.infer_client import open_infer_client
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
 from bikechance_ml.jobs import (
@@ -599,9 +603,24 @@ def pull_request(made: refit_record.RefitReport, written: Written) -> dict[str, 
 
 
 # ── 実行 ──────────────────────────────────────────────────────
+SUNDAY: Final = 6  # `date.weekday()` の日曜
+
+
+def last_sunday(now: datetime) -> date:
+    """**JST の直近の日曜（今日を含まない）**。既定の最終学習日（所見 258）。
+
+    月曜なら昨日、火曜〜土曜ならその週の日曜。日曜なら 1 週前の日曜（今日の分はまだ無い）。
+    """
+    today = jst_date(now)
+    days_back = (today.weekday() - SUNDAY) % 7 or 7
+    return today - timedelta(days=days_back)
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="月曜の朝の当てはめ直し（B3 だけ。昇格はしない）")
-    parser.add_argument("--to", dest="day", default=None, help="最終学習日（JST。既定は昨日）")
+    parser.add_argument(
+        "--to", dest="day", default=None, help="最終学習日（JST。既定は直近の日曜、今日を除く）"
+    )
     parser.add_argument(
         "--trial", action="store_true", help="試しの形：置かず・登録せず・記録しない"
     )
@@ -629,7 +648,7 @@ def options_of(arguments: argparse.Namespace, now: datetime) -> Options:
     out = Path(arguments.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     return Options(
-        day=date.fromisoformat(arguments.day) if arguments.day else jst_yesterday(now),
+        day=date.fromisoformat(arguments.day) if arguments.day else last_sunday(now),
         trial=arguments.trial,
         out=out,
         repo=repo,

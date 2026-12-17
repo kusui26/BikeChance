@@ -1,5 +1,6 @@
 /**
- * GitHub Actions の API の入り口（日次の枠を起こすジョブ。開発プランの D-50）。
+ * GitHub Actions の API の入り口（日次の枠を起こすジョブ・月曜の当てはめ直しを起こすジョブ。
+ * 開発プランの D-50・D-52）。
  *
  * 使うのは 2 つだけ：ワークフローの**走っている回の数**と、`workflow_dispatch`。上位のロジック
  * （`daily-dispatch.ts`）は `fetch` に依存せず、テストで分岐を全部通せる（`WeatherPort` と同じ考え）。
@@ -32,15 +33,24 @@ const ACTIVE_STATUSES: ReadonlySet<string> = new Set([
   "pending",
 ]);
 
-/** 起こしてよいワークフロー。**この 2 つのほかは起こさない**（D-50）。 */
+/** 日次の枠のワークフロー（D-50）。**入力を渡さずに起こす**——日付が空なら前日。 */
 export const DAILY_WORKFLOWS = ["build-features.yml", "evaluate-daily.yml"] as const;
 export type DailyWorkflow = (typeof DAILY_WORKFLOWS)[number];
 
+/** 月曜の当てはめ直しのワークフロー（D-52）。最終学習日と、試しの形でないことを入力で渡す。 */
+export const WEEKLY_REFIT_WORKFLOW = "weekly-refit.yml";
+
+/** 起こしてよいワークフロー。**この 3 つのほかは起こさない**（D-50・D-52）。 */
+export type Workflow = DailyWorkflow | typeof WEEKLY_REFIT_WORKFLOW;
+
+/** `workflow_dispatch` の入力（GitHub は値を文字列で受ける）。 */
+export type WorkflowInputs = Readonly<Record<string, string>>;
+
 export type GitHubPort = {
   /** そのワークフローの、終わっていない回の数（定時の回も手で起こした回も数える）。 */
-  readonly activeRuns: (workflow: DailyWorkflow) => Promise<number>;
-  /** `main` で起こす。**入力は渡さない**——日付が空なら前日（両方のワークフローの既定）。 */
-  readonly dispatch: (workflow: DailyWorkflow) => Promise<void>;
+  readonly activeRuns: (workflow: Workflow) => Promise<number>;
+  /** `main` で起こす。入力を省けば空（日次の枠は日付が空なら前日）。 */
+  readonly dispatch: (workflow: Workflow, inputs?: WorkflowInputs) => Promise<void>;
 };
 
 const runsSchema = z.looseObject({
@@ -86,7 +96,7 @@ const send = async (
 const unexpected = (what: string, status: number): JobError =>
   new JobError(httpJobFailure({ phase: "fetch", http_status: status, detail: what }));
 
-const workflowPath = (repository: string, workflow: DailyWorkflow): string =>
+const workflowPath = (repository: string, workflow: Workflow): string =>
   `/repos/${repository}/actions/workflows/${workflow}`;
 
 /** 一覧の本文から、終わっていない回を数える。**形が違えば投げる**（数えたつもりで 0 にしない）。 */
@@ -124,9 +134,9 @@ export const createGitHubPort = (params: GitHubPortParams): GitHubPort => ({
     return parseRuns(text);
   },
 
-  dispatch: async (workflow) => {
+  dispatch: async (workflow, inputs = {}) => {
     const path = `${workflowPath(params.repository, workflow)}/dispatches`;
-    const body = JSON.stringify({ ref: "main", inputs: {} });
+    const body = JSON.stringify({ ref: "main", inputs });
     const { status } = await send(params, path, { method: "POST", body });
     if (status !== HTTP_NO_CONTENT) {
       throw unexpected(`GitHub の API（${workflow} の workflow_dispatch）`, status);

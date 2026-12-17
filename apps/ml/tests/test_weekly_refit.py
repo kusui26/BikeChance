@@ -433,6 +433,34 @@ def test_the_cli_flag_reaches_the_options(tmp_path: Path, monkeypatch: pytest.Mo
     assert (plain.skip_if_done, flagged.skip_if_done) == (False, True)
 
 
+@pytest.mark.parametrize(
+    ("jst_now", "sunday"),
+    [
+        ("2026-12-14T10:45:00+09:00", "2026-12-13"),  # 月曜の朝（Cron の回）→ 昨日
+        ("2026-12-15T01:16:00+09:00", "2026-12-13"),  # **火曜の未明に遅れて来た定時（所見 258）**
+        ("2026-12-14T00:00:00+09:00", "2026-12-13"),  # 月曜になった瞬間
+        ("2026-12-13T23:59:59+09:00", "2026-12-06"),  # 日曜の終わり → 1 週前（今日の分はまだ無い）
+        ("2026-12-19T12:00:00+09:00", "2026-12-13"),  # 土曜
+        ("2026-12-14T14:59:59+00:00", "2026-12-13"),  # UTC で渡しても JST で数える（月曜 23:59）
+        ("2026-12-14T15:00:00+00:00", "2026-12-13"),  # 同じく火曜 00:00 JST
+    ],
+)
+def test_the_default_day_is_the_last_sunday(jst_now: str, sunday: str) -> None:
+    assert job.last_sunday(datetime.fromisoformat(jst_now)) == date.fromisoformat(sunday)
+
+
+def test_the_cli_default_day_is_the_last_sunday(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**日を渡さない回（定時）は直近の日曜**。渡せばその日（手で起こす回・Cron の回）。"""
+    monkeypatch.chdir(_repo(tmp_path))
+    base = ["--out", str(tmp_path / "out"), "--origin", "https://example.test"]
+    late = datetime(2026, 12, 14, 16, 16, tzinfo=UTC)  # 12/15（火）01:16 JST
+    assert job.options_of(job._arguments(base), late).day == date(2026, 12, 13)
+    given = job.options_of(job._arguments([*base, "--to", "2026-12-14"]), late)
+    assert given.day == date(2026, 12, 14)
+
+
 # ── 試しの形 ──────────────────────────────────────────────────
 def test_a_trial_writes_nothing_and_tries_the_shadow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
