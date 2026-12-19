@@ -5,6 +5,7 @@
 当てはめそのものは代役にして、道具の振る舞いだけを見る（当てはめは `test_fit_lightgbm_study.py`）。
 """
 
+import errno
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -148,7 +149,10 @@ def test_a_run_without_its_outputs_is_not_done(
     _inputs(settings.local)
     monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit(outputs=("report.md",)))
     assert study.run_one(RUN, settings, MACHINE).startswith("落ちた")
-    assert not paths_of(settings.out, RUN).done.exists()
+    final = paths_of(settings.out, RUN)
+    assert not final.done.exists()
+    failed = json.loads(final.failed.read_text(encoding="utf-8"))
+    assert "成果物が欠けています: ['predictions.parquet', 'artifact.json.gz']" in failed["reason"]
 
 
 def test_a_failed_run_waits_for_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -164,6 +168,50 @@ def test_a_failed_run_waits_for_retry(tmp_path: Path, monkeypatch: pytest.Monkey
     final = paths_of(settings.out, RUN)
     assert not final.failed.exists()
     assert len(list(final.root.glob("failed-*.json"))) == 1
+
+
+def test_an_io_error_while_copying_does_not_stop_the_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**Drive の瞬断で段を止めない。** その回だけ落とし、`failed.json` は書かない（また走る）。"""
+    settings = _settings(tmp_path)
+    for label in ("F1/A0", "F1/A0s"):
+        _inputs(settings.local, run_of(label))
+    monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit())
+    broken, real_copy = paths_of(settings.out, RUN).root, study._copy
+
+    def flaky(source: Path, target: Path) -> dict[str, object]:
+        if target.parent == broken:
+            raise OSError(errno.ENOTCONN, "Transport endpoint is not connected", str(target))
+        return real_copy(source, target)
+
+    monkeypatch.setattr(study, "_copy", flaky)
+    paths = ["--local", str(settings.local), "--out", str(settings.out)]
+    argv = ["run", "--only", "F1/A0,F1/A0s", *paths, "--scratch", str(settings.scratch)]
+    assert study.run([*argv, "--interval-s", "0.01"]) == 1
+    printed = capsys.readouterr().out
+    assert f"F1/A0\t落ちた（{study.PHASE_KEEP}で入出力の例外" in printed
+    assert "F1/A0s\t済み（" in printed
+    final = paths_of(settings.out, RUN)
+    assert not final.done.exists() and not final.failed.exists()
+    (record,) = final.root.glob("failed-*.json")
+    found = json.loads(record.read_text(encoding="utf-8"))
+    assert found["phase"] == study.PHASE_KEEP and "Transport endpoint" in found["reason"]
+    monkeypatch.setattr(study, "_copy", real_copy)
+    assert study.run_one(RUN, settings, MACHINE).startswith("済み（")
+
+
+def test_an_unusable_drive_fails_before_fitting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**書き出し先が使えなければ、当てはめる前に落とす**（当てはめを捨てない）。記録は書けない。"""
+    settings = _settings(tmp_path)
+    _inputs(settings.local)
+    settings.out.write_bytes(b"")
+    monkeypatch.setattr(measure_fit, "spawn_and_watch", _refuse_fit)
+    outcome = study.run_one(RUN, settings, MACHINE)
+    assert outcome == f"落ちた（{study.PHASE_CHECK}で入出力の例外。次に走らせると、また走らせる）"
+    assert list(settings.scratch.glob("*")) == []
 
 
 def test_missing_inputs_fail_without_fitting(

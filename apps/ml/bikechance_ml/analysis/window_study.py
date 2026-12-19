@@ -13,7 +13,10 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
 
 **1 回ごとに、手元の作業場（`--scratch`）に書いてから写す。** 写し終えたら最後に `done.json` を
 書く。だから `done.json` のある回だけが「済み」で、途中で止まった回は次に走らせ直す（再開）。
-落ちた回は `failed.json` を書き、`--retry-failed` を付けるまで飛ばす。
+落ちた回（終了コードが 0 でない・成果物が欠けた・入力が欠けた）は `failed.json` を書き、
+`--retry-failed` を付けるまで飛ばす。**入出力の例外（Drive の瞬断など）は、その回だけを落として
+次の回へ進む。** そのときは `failed.json` を書かずに記録を `failed-<時刻>.json` に残すので、
+次に走らせると、その回をまた走らせる。
 """
 
 import argparse
@@ -25,7 +28,8 @@ import platform
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -69,6 +73,10 @@ SUMMARY_MARKDOWN: Final[str] = "compare.md"
 SUMMARY_JSON: Final[str] = "compare.json"
 GIT_TIMEOUT_S: Final[float] = 10.0
 COPY_CHUNK_BYTES: Final[int] = 1 << 20
+#: 1 回の中の段（入出力の例外の記録に添える）。
+PHASE_CHECK: Final[str] = "走らせる前の確かめ"
+PHASE_FIT: Final[str] = "当てはめ"
+PHASE_KEEP: Final[str] = "Drive への写し"
 
 
 # ── 機械 ──────────────────────────────────────────────────────
@@ -221,33 +229,76 @@ def run_runs(options: argparse.Namespace) -> int:
     return 0 if all(outcome.startswith("済み") for _, outcome in outcomes) else 1
 
 
+class RunIOError(Exception):
+    """1 回の中の入出力の例外（Drive の瞬断など）。**どの段で起きたか**を添える。"""
+
+    def __init__(self, phase: str, error: OSError) -> None:
+        super().__init__(f"{phase}で {type(error).__name__}: {error}")
+        self.phase = phase
+
+
+@contextmanager
+def _phase(name: str) -> Iterator[None]:
+    """段の中の `OSError` に段の名前を添えて上げ直す（ほかの例外はそのまま上げる）。"""
+    try:
+        yield
+    except OSError as error:
+        raise RunIOError(name, error) from error
+
+
 def run_one(run: Run, settings: Settings, machine: Machine) -> str:
+    """1 回。**入出力の例外では、ほかの回を止めない**（記録を残して次の回へ進む）。"""
     final = paths_of(settings.out, run)
-    if final.done.exists():
-        return "済み（前に）"
-    if final.failed.exists() and not settings.retry_failed:
-        return "落ちた（前に。--retry-failed で走らせ直す）"
-    missing = missing_inputs(run, settings.local)
-    if missing:
-        _set_aside_failure(final)
-        _write_json(final.failed, _failure(run, None, f"入力が欠けています: {list(missing)}"))
-        return f"落ちた（入力が {len(missing)} 個欠けている）"
+    try:
+        return _attempt(run, settings, machine, final)
+    except RunIOError as error:
+        return _io_failure(run, final, error)
+
+
+def _attempt(run: Run, settings: Settings, machine: Machine, final: RunPaths) -> str:
+    """**当てはめる前に、Drive の書き出し先を作る**（使えない Drive に当てはめを捨てない）。"""
+    with _phase(PHASE_CHECK):
+        if final.done.exists():
+            return "済み（前に）"
+        if final.failed.exists() and not settings.retry_failed:
+            return "落ちた（前に。--retry-failed で走らせ直す）"
+        final.root.mkdir(parents=True, exist_ok=True)
+        missing = missing_inputs(run, settings.local)
+        if missing:
+            _set_aside_failure(final)
+            _write_json(final.failed, _failure(run, None, f"入力が欠けています: {list(missing)}"))
+            return f"落ちた（入力が {len(missing)} 個欠けている）"
     return _fit_and_keep(run, settings, machine, final)
 
 
 def _fit_and_keep(run: Run, settings: Settings, machine: Machine, final: RunPaths) -> str:
+    with _phase(PHASE_FIT):
+        work, watched = _fit(run, settings, machine)
+    with _phase(PHASE_KEEP):
+        return _keep(run, final, work, watched, machine)
+
+
+def _fit(run: Run, settings: Settings, machine: Machine) -> tuple[RunPaths, measure_fit.Watched]:
+    """手元の作業場で当てはめ、測った値を書く（Drive には触れない）。"""
     work = paths_of(settings.scratch / _attempt_name(), run)
     work.root.mkdir(parents=True, exist_ok=True)
     print(f"[{_now()}] {run.label} を当てはめます（作業場 {work.root}）", file=sys.stderr)
     watched = _spawn(run, settings, work)
     _write_json(work.measure, measured_json(run, watched, settings, machine))
-    complete = all((work.root / name).exists() for name in REQUIRED_OUTPUTS)
+    return work, watched
+
+
+def _keep(
+    run: Run, final: RunPaths, work: RunPaths, watched: measure_fit.Watched, machine: Machine
+) -> str:
+    """作業場から写す。**済めば `done.json`、落ちたら `failed.json`**（どちらも最後に書く）。"""
+    lacking = [name for name in REQUIRED_OUTPUTS if not (work.root / name).exists()]
     _set_aside_failure(final)
-    if watched.exit_code == 0 and complete:
+    if watched.exit_code == 0 and not lacking:
         _publish(work, final, done_json(run, watched, machine))
         return f"済み（{watched.seconds / 60:.1f} 分、山 {watched.peak_kib / KIB_PER_GIB:.2f} GiB）"
     _publish(work, final, None)
-    _write_json(final.failed, _failure(run, watched.exit_code, _why(watched.exit_code)))
+    _write_json(final.failed, _failure(run, watched.exit_code, _why(watched.exit_code, lacking)))
     return f"落ちた（終了コード {watched.exit_code}）"
 
 
@@ -263,11 +314,26 @@ def _spawn(run: Run, settings: Settings, work: RunPaths) -> measure_fit.Watched:
         )
 
 
-def _why(exit_code: int) -> str:
-    """**-9 は OOM キラーのことが多い**（RAM が足りない）。ほかは `stderr.log` を見る。"""
+def _why(exit_code: int, lacking: Sequence[str]) -> str:
+    """**-9 は OOM キラーのことが多い**（RAM が足りない）。0 で落ちたなら、欠けた成果物の名前。"""
     if exit_code == -9:
         return "SIGKILL（OOM キラーの見込み。RAM が足りない）"
+    if exit_code == 0:
+        return f"終了コード 0 なのに成果物が欠けています: {list(lacking)}（stderr.log を見る）"
     return f"終了コード {exit_code}（stderr.log を見る）"
+
+
+def _io_failure(run: Run, final: RunPaths, error: RunIOError) -> str:
+    """入出力の例外を記録する。**`failed.json` は書かない**（次に走らせると、また走らせる）。
+
+    記録は `failed-<時刻>.json`（脇へ置いた前の記録と同じ名前の形）。Drive に書けなければ、
+    標準エラーにだけ残る。
+    """
+    print(f"[{_now()}] {run.label}：{error}", file=sys.stderr, flush=True)
+    record = {**_failure(run, None, str(error)), "phase": error.phase}
+    with suppress(OSError):
+        _write_json(final.root / f"failed-{_attempt_name()}.json", record)
+    return f"落ちた（{error.phase}で入出力の例外。次に走らせると、また走らせる）"
 
 
 def _attempt_name() -> str:

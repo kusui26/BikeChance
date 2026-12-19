@@ -8,10 +8,12 @@
 
 import itertools
 import json
+import signal
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -341,6 +343,21 @@ def test_each_child_gets_its_own_peak() -> None:
     if big < DISTINCT_PEAK_KIB:
         pytest.skip(f"大きい子の山（{big:,} KiB）が小さすぎて見分けられない")
     assert small < big / 2, f"前の子の山が混ざっています（大 {big:,} KiB・小 {small:,} KiB）"
+
+
+def test_a_failed_watch_stops_the_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    """**見張りが落ちたら子も止める。** 残すと、次の回と並んで RAM を食い合い、山が混ざる。"""
+    started: list[subprocess.Popen[bytes]] = []
+
+    def broken(child: subprocess.Popen[bytes], interval_s: float) -> NoReturn:
+        started.append(child)
+        raise OSError("見張りが落ちた")
+
+    monkeypatch.setattr(measure_fit, "watch", broken)
+    with pytest.raises(OSError, match="見張りが落ちた"):
+        measure_fit.spawn_and_watch(_python("import time; time.sleep(60)"), 0.05)
+    (child,) = started
+    assert child.returncode == -signal.SIGKILL
 
 
 def test_the_exit_code_the_output_and_the_environment(tmp_path: Path) -> None:

@@ -278,14 +278,18 @@ def spawn_and_watch(
     env: Mapping[str, str] | None = None,
     output: IO[bytes] | None = None,
 ) -> Watched:
-    """子を 1 つ起こして、終わるまで見張る。**書く旗は断る。**
+    """子を 1 つ起こして、終わるまで見張る。**書く旗は断る。見張りが落ちたら子も止める。**
 
     `output` を渡すと、子の標準出力と標準エラーをそこへ書く（渡さなければ親へ流す）。
     """
     refuse_forbidden(argv)
     started = time.monotonic()
     child = subprocess.Popen(list(argv), env=env, stdout=output, stderr=output)
-    samples, code, peak = watch(child, interval_s)
+    try:
+        samples, code, peak = watch(child, interval_s)
+    except BaseException:
+        stop_child(child)
+        raise
     return Watched(
         peak_kib=peak,
         swap_peak_kib=max((one.swap_kib for one in samples), default=0),
@@ -293,6 +297,12 @@ def spawn_and_watch(
         exit_code=code,
         samples=samples,
     )
+
+
+def stop_child(child: subprocess.Popen[bytes]) -> None:
+    """**子を止めて待つ。** 残すと次の回と並んで走り、RAM を食い合い、山が混ざる。"""
+    child.kill()
+    child.wait()
 
 
 def measure(window: Window, report: Path, interval_s: float = SAMPLE_INTERVAL_S) -> Measured:
