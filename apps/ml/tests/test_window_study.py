@@ -296,7 +296,10 @@ def _write_run(runs: Path, label: str, share: float) -> None:
 
 
 def test_compare_from_the_entry(tmp_path: Path) -> None:
-    """**入り口から**：A1 はどの折りでもはっきり良く、A5 は A0 と同じ。A0s は少しだけ違う。"""
+    """**入り口から**：A1 はどの折りでもはっきり良く、A5 は A0 と同じ。A0s は少しだけ違う。
+
+    段 1 だけなので、**形は「未定」**（薄める腕を待つ）。
+    """
     runs = tmp_path / "runs"
     for fold in ("F1", "F2"):
         _write_run(runs, f"{fold}/A0", 0.2)
@@ -308,8 +311,12 @@ def test_compare_from_the_entry(tmp_path: Path) -> None:
     found = json.loads((out / study.SUMMARY_JSON).read_text(encoding="utf-8"))
     assert found["verdicts"]["A1"]["outcome"] == compare.PASS
     assert found["verdicts"]["A5"]["outcome"] == compare.FAIL
-    assert found["form"]["form"] == compare.FORM_LARGER
+    assert found["form"]["form"] == compare.FORM_PENDING
     text = (out / study.SUMMARY_MARKDOWN).read_text(encoding="utf-8")
+    assert (
+        "**形**：**未定**（—）。段 2 の判定を待つ（T19u まだ・T19e まだ・T38u まだ・T38e まだ）"
+        in text
+    )
     assert "日を増やすと良くなる（満たす腕：A1）" in text
     assert "## 6. 折りごとの切り口" in text
 

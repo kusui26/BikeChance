@@ -108,7 +108,8 @@ def test_the_study_reads_all_questions() -> None:
     assert study.verdicts["A1"].outcome == compare.PASS
     assert study.verdicts["A5"].outcome == compare.PASS
     assert study.noise == pytest.approx({"F1": 1e-4, "F2": 1e-4})
-    assert [one.passes for one in study.col_wise] == [True, True]
+    assert [one.passes for one in study.col_wise.checks] == [True, True]
+    assert study.col_wise.passes
     (a3,) = study.later
     assert a3.arm == "A3" and not a3.adopted
     text = report.to_markdown(study, {"コード": "abc"})
@@ -118,8 +119,43 @@ def test_the_study_reads_all_questions() -> None:
     json.dumps(report.to_json(study, {"コード": "abc"}), ensure_ascii=False)
 
 
-def test_the_form_follows_the_verdicts() -> None:
-    """**A1 と A5 が満たし、薄める腕が無い**なら、窓に上限を置く形（A5）。"""
+def test_the_form_waits_for_stage_two_then_follows_the_verdicts() -> None:
+    """**段 1 だけでは形を言わない**（「未定」）。薄める腕がそろえば、§4.6 の表どおりに選ぶ。"""
     study = report.study_of(_results(), None)
-    assert (study.form.form, study.form.arm) == (compare.FORM_LARGE, "A5")
+    assert (study.form.form, study.form.arm) == (compare.FORM_PENDING, None)
     assert study.form.best_gain == pytest.approx(0.02)
+    assert "**形**：**未定**（—）。段 2 の判定を待つ" in report.to_markdown(study, {})
+    thinned = {"T19u": 0.0983, "T19e": 0.0985, "T38u": 0.099, "T38e": 0.099}
+    results = {
+        fold: {**by_arm, **{arm: _result(fold, arm, value) for arm, value in thinned.items()}}
+        for fold, by_arm in _results().items()
+    }
+    study = report.study_of(results, None)
+    assert (study.form.form, study.form.arm) == (compare.FORM_SMALL, "T19u")
+
+
+def test_stage_one_says_stop_only_when_both_arms_failed() -> None:
+    """**A1 が走っていなければ「止める」と言わない**（OOM で落ちた腕を、満たさないに数えない）。"""
+    results = {
+        fold: {**{a: one for a, one in by_arm.items() if a != "A1"}, "A5": _result(fold, "A5", 0.1)}
+        for fold, by_arm in _results().items()
+    }
+    section = report.to_markdown(report.study_of(results, None), {}).split("## 2.")[0]
+    assert "**結論**：主の折りがそろっていない（A1 まだ）" in section
+    assert "止める" not in section
+    both = {fold: {**by_arm, "A1": _result(fold, "A1", 0.1)} for fold, by_arm in results.items()}
+    section = report.to_markdown(report.study_of(both, None), {}).split("## 2.")[0]
+    assert "**結論**：満たす腕が無い → 止める（D-49 の作りのまま）" in section
+
+
+def test_column_wise_says_nothing_until_both_folds_are_in() -> None:
+    """**C0 が片方の折りだけなら、Q3 は結論を出さない**（落ちた F2 を「使ってよい」に数えない）。"""
+    results = _results()
+    partial = {**results, "F2": {arm: one for arm, one in results["F2"].items() if arm != "C0"}}
+    study = report.study_of(partial, None)
+    section = report.to_markdown(study, {}).split("## 3.")[1].split("## 4.")[0]
+    assert "**結論**：まだ言えない（F2 がそろっていない）" in section
+    assert "使ってよい" not in section
+    found = report.to_json(study, {})["col_wise"]
+    assert isinstance(found, dict)
+    assert (found["lacking"], found["passes"]) == (["F2"], False)

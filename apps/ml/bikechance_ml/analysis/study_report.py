@@ -120,7 +120,7 @@ class Study:
     noise: Mapping[str, float]
     verdicts: Mapping[str, compare.Verdict]
     form: compare.FormChoice
-    col_wise: tuple[compare.ColWiseCheck, ...]
+    col_wise: compare.ColWise
     later: tuple[compare.LaterStart, ...]
     r0: compare.ArtifactGap | None
 
@@ -179,8 +179,8 @@ def verdict_of(arm: str, results: Results) -> compare.Verdict:
     return compare.Verdict(arm, checks)
 
 
-def col_wise_of(results: Results) -> tuple[compare.ColWiseCheck, ...]:
-    return tuple(
+def col_wise_of(results: Results) -> compare.ColWise:
+    checks = tuple(
         compare.col_wise_check(
             fold,
             by_arm[COL_WISE_ARM].scores,
@@ -191,6 +191,7 @@ def col_wise_of(results: Results) -> tuple[compare.ColWiseCheck, ...]:
         for fold, by_arm in results.items()
         if {COL_WISE_ARM, REFERENCE_ARM, NOISE_ARM} <= set(by_arm)
     )
+    return compare.ColWise(checks)
 
 
 def _ratio(top: float | None, bottom: float | None) -> float | None:
@@ -235,7 +236,7 @@ def _q1_section(study: Study) -> list[str]:
     stage1 = [study.verdicts[arm] for arm in compare.STAGE1_ARMS if arm in study.verdicts]
     if not stage1:
         return [*lines, "（段 1 の腕がまだ走っていない）", ""]
-    return [*lines, *_verdict_table(stage1), *_q1_conclusion(stage1), ""]
+    return [*lines, *_verdict_table(stage1), *_q1_conclusion(study.verdicts), ""]
 
 
 def _verdict_table(verdicts: Sequence[compare.Verdict]) -> list[str]:
@@ -281,16 +282,19 @@ def _verdict_row(verdict: compare.Verdict) -> str:
     )
 
 
-def _q1_conclusion(verdicts: Sequence[compare.Verdict]) -> list[str]:
-    outcomes = {one.arm: one.outcome for one in verdicts}
+def _q1_conclusion(verdicts: Mapping[str, compare.Verdict]) -> list[str]:
+    """**「止める」は、A5・A1 がどちらも FAIL と決まったときだけ**（走っていない腕を数えない）。"""
+    arms = compare.STAGE1_ARMS
+    outcomes = {arm: verdicts[arm].outcome for arm in arms if arm in verdicts}
+    waiting = compare.unsettled(verdicts, arms, compare.STAGE1_SETTLED)
     if compare.PASS in outcomes.values():
         text = "日を増やすと良くなる（満たす腕：" + _names(outcomes, compare.PASS) + "）"
     elif compare.SPLIT in outcomes.values():
         text = (
             "片方の折りでだけ満たす（" + _names(outcomes, compare.SPLIT) + "）→ 段 3 の F3 で決める"
         )
-    elif compare.INCOMPLETE in outcomes.values():
-        text = "主の折りがそろっていない（" + _names(outcomes, compare.INCOMPLETE) + "）"
+    elif waiting:
+        text = f"主の折りがそろっていない（{waiting}）"
     else:
         text = "満たす腕が無い → 止める（D-49 の作りのまま）"
     return ["", f"**結論**：{text}"]
@@ -321,16 +325,23 @@ def _eighty(best: float | None) -> str:
 
 def _q3_section(study: Study) -> list[str]:
     lines = ["## 3. Q3：列ごとの作り（C0）は森を悪くしないか（段 2）", ""]
-    if not study.col_wise:
+    checks = study.col_wise.checks
+    if not checks:
         return [*lines, "（C0 がまだ走っていない）", ""]
     header = " | ".join(_slice_name(where) for where in compare.COL_WISE_SLICES)
     lines += [
         f"| 折り | {header} | 時間の比 | 差は雑音と ±0.1% の内 | 時間は 1.5 倍の内 | 満たす |",
         "|---|" + "---:|" * len(compare.COL_WISE_SLICES) + "---:|:-:|:-:|:-:|",
     ]
-    lines += [_col_wise_row(check) for check in study.col_wise]
-    passed = all(check.passes for check in study.col_wise)
-    return [*lines, "", f"**結論**：L6（列ごと）は{'使ってよい' if passed else '使わない'}", ""]
+    lines += [_col_wise_row(check) for check in checks]
+    return [*lines, "", f"**結論**：{_col_wise_text(study.col_wise)}", ""]
+
+
+def _col_wise_text(col_wise: compare.ColWise) -> str:
+    """**F1・F2 がそろうまで言わない**（§4.6 は、どちらの折りでも満たすことを求める）。"""
+    if col_wise.lacking:
+        return f"まだ言えない（{'・'.join(col_wise.lacking)} がそろっていない）"
+    return f"L6（列ごと）は{'使ってよい' if col_wise.passes else '使わない'}"
 
 
 def _col_wise_row(check: compare.ColWiseCheck) -> str:
@@ -583,7 +594,7 @@ def to_json(study: Study, header: Mapping[str, str]) -> dict[str, object]:
         "noise": dict(study.noise),
         "verdicts": {arm: _verdict_json(one) for arm, one in study.verdicts.items()},
         "form": _form_json(study.form),
-        "col_wise": [_col_wise_json(one) for one in study.col_wise],
+        "col_wise": _col_wise_json(study.col_wise),
         "later_starts": [_later_json(one) for one in study.later],
         "r0": None if study.r0 is None else _r0_json(study.r0),
         "folds": {
@@ -637,7 +648,15 @@ def _form_json(form: compare.FormChoice) -> dict[str, object]:
     return {"form": form.form, "arm": form.arm, "best_gain": form.best_gain, "reason": form.reason}
 
 
-def _col_wise_json(check: compare.ColWiseCheck) -> dict[str, object]:
+def _col_wise_json(col_wise: compare.ColWise) -> dict[str, object]:
+    return {
+        "checks": [_col_wise_check_json(one) for one in col_wise.checks],
+        "lacking": list(col_wise.lacking),
+        "passes": col_wise.passes,
+    }
+
+
+def _col_wise_check_json(check: compare.ColWiseCheck) -> dict[str, object]:
     return {
         "fold": check.fold,
         "gaps": {

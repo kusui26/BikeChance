@@ -324,13 +324,24 @@ def _fold_scores(**by_arm: tuple[float, float]) -> compare.FoldScores:
     }
 
 
+def _every_arm(**given: compare.Verdict) -> dict[str, compare.Verdict]:
+    """段 1 と薄める腕が**みな走り終えた**判定。渡さなかった腕は満たさない（FAIL）。"""
+    names = (*compare.STAGE1_ARMS, *compare.THINNED_ARMS)
+    return {name: given.get(name, _verdict(name, 0.0, 0.0, passes=False)) for name in names}
+
+
+def _split(arm: str) -> compare.Verdict:
+    """F1 でだけ満たす（割れ）。"""
+    return compare.Verdict(arm, (_check("F1", True), _check("F2", False)))
+
+
 def test_the_small_budget_wins_when_it_keeps_most_of_the_gain() -> None:
     """**1,920 万行の形**：T19 が段 1 を満たし、改善が最良の 8 割以上。u と e が並べば u。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.02, 0.02),
-        "T19u": _verdict("T19u", 0.016, 0.016),
-        "T19e": _verdict("T19e", 0.0165, 0.0165),
-    }
+    verdicts = _every_arm(
+        A1=_verdict("A1", 0.02, 0.02),
+        T19u=_verdict("T19u", 0.016, 0.016),
+        T19e=_verdict("T19e", 0.0165, 0.0165),
+    )
     scores = _fold_scores(A1=(0.098, 0.098), T19u=(0.0984, 0.0984), T19e=(0.09835, 0.09835))
     choice = compare.choose_form(verdicts, scores, NOISE)
     assert (choice.form, choice.arm) == (compare.FORM_SMALL, "T19u")
@@ -339,23 +350,23 @@ def test_the_small_budget_wins_when_it_keeps_most_of_the_gain() -> None:
 
 def test_the_recent_thinning_wins_only_when_clearly_better() -> None:
     """e が u より、どの折りでも雑音の 2 倍以上良ければ e。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.02, 0.02),
-        "T19u": _verdict("T19u", 0.016, 0.016),
-        "T19e": _verdict("T19e", 0.019, 0.019),
-    }
+    verdicts = _every_arm(
+        A1=_verdict("A1", 0.02, 0.02),
+        T19u=_verdict("T19u", 0.016, 0.016),
+        T19e=_verdict("T19e", 0.019, 0.019),
+    )
     scores = _fold_scores(A1=(0.098, 0.098), T19u=(0.0984, 0.0984), T19e=(0.0981, 0.0981))
     assert compare.choose_form(verdicts, scores, NOISE).arm == "T19e"
 
 
 def test_the_large_budget_when_the_small_one_loses_too_much() -> None:
     """**3,800 万行の形**：T19 の改善が 8 割に届かない。T38 と A5 が並べば T38。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.02, 0.02),
-        "A5": _verdict("A5", 0.018, 0.018),
-        "T19u": _verdict("T19u", 0.01, 0.01),
-        "T38u": _verdict("T38u", 0.0179, 0.0179),
-    }
+    verdicts = _every_arm(
+        A1=_verdict("A1", 0.02, 0.02),
+        A5=_verdict("A5", 0.018, 0.018),
+        T19u=_verdict("T19u", 0.01, 0.01),
+        T38u=_verdict("T38u", 0.0179, 0.0179),
+    )
     scores = _fold_scores(A5=(0.0982, 0.0982), T38u=(0.09821, 0.09821))
     choice = compare.choose_form(verdicts, scores, NOISE)
     assert (choice.form, choice.arm) == (compare.FORM_LARGE, "T38u")
@@ -363,23 +374,14 @@ def test_the_large_budget_when_the_small_one_loses_too_much() -> None:
 
 def test_only_all_days_means_a_larger_budget() -> None:
     """**もっと大きな予算**：A1 だけが満たす。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.02, 0.02),
-        "A5": _verdict("A5", 0.0, 0.0, passes=False),
-        "T38u": _verdict("T38u", 0.0, 0.0, passes=False),
-    }
+    verdicts = _every_arm(A1=_verdict("A1", 0.02, 0.02))
     choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
     assert (choice.form, choice.arm) == (compare.FORM_LARGER, "A1")
 
 
 def test_a_small_budget_short_of_four_fifths_of_the_best_is_not_enough() -> None:
     """T19 が満たしても G の 8 割に届かず、T38・A5 も満たさなければ、もっと大きな予算（§4.6）。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.02, 0.02),
-        "A5": _verdict("A5", 0.0, 0.0, passes=False),
-        "T19u": _verdict("T19u", 0.015, 0.015),
-        "T38u": _verdict("T38u", 0.0, 0.0, passes=False),
-    }
+    verdicts = _every_arm(A1=_verdict("A1", 0.02, 0.02), T19u=_verdict("T19u", 0.015, 0.015))
     assert verdicts["T19u"].outcome == compare.PASS
     choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
     assert (choice.form, choice.arm) == (compare.FORM_LARGER, "A1")
@@ -388,12 +390,49 @@ def test_a_small_budget_short_of_four_fifths_of_the_best_is_not_enough() -> None
 
 def test_no_form_without_stage_one() -> None:
     """段 1 を満たす腕が無ければ、薄める腕が満たしても形を選ばない（§4.6）。"""
-    verdicts = {
-        "A1": _verdict("A1", 0.0, 0.0, passes=False),
-        "T19u": _verdict("T19u", 0.02, 0.02),
-    }
+    verdicts = _every_arm(T19u=_verdict("T19u", 0.02, 0.02))
     choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
     assert (choice.form, choice.arm) == (compare.FORM_NONE, None)
+
+
+def test_no_stage_one_pass_is_final_without_stage_two() -> None:
+    """段 1 で満たす腕が無ければ、**段 2 を待たずに**「選ばない」と決まる（止める）。"""
+    failed = {arm: _verdict(arm, 0.0, 0.0, passes=False) for arm in compare.STAGE1_ARMS}
+    choice = compare.choose_form(failed, _fold_scores(), NOISE)
+    assert (choice.form, choice.arm) == (compare.FORM_NONE, None)
+
+
+def test_the_form_waits_for_the_arms_it_needs() -> None:
+    """**要る腕の判定がそろうまで、形は「未定」。** 段 1 だけの比べで形を言わない（§4.6）。"""
+    after_stage1 = {"A1": _verdict("A1", 0.02, 0.02), "A5": _verdict("A5", 0.018, 0.018)}
+    choice = compare.choose_form(after_stage1, _fold_scores(), NOISE)
+    assert (choice.form, choice.arm) == (compare.FORM_PENDING, None)
+    assert choice.best_gain == pytest.approx(0.02)
+    assert choice.reason == "段 2 の判定を待つ（T19u まだ・T19e まだ・T38u まだ・T38e まだ）"
+    half = compare.Verdict("T38e", (_check("F1", True),))
+    verdicts = _every_arm(A1=_verdict("A1", 0.02, 0.02), T38e=half)
+    choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
+    assert (choice.form, choice.reason) == (
+        compare.FORM_PENDING,
+        "段 2 の判定を待つ（T38e INCOMPLETE）",
+    )
+    choice = compare.choose_form({"A1": _verdict("A1", 0.02, 0.02)}, _fold_scores(), NOISE)
+    assert (choice.form, choice.reason) == (compare.FORM_PENDING, "段 1 の判定を待つ（A5 まだ）")
+
+
+def test_a_split_stage_one_arm_waits_for_f3() -> None:
+    """**段 1 の腕が割れたら、F3 で決まるまで「未定」**（満たす腕が無い、とも言わない）。"""
+    verdicts = _every_arm(A1=_split("A1"))
+    assert verdicts["A1"].outcome == compare.SPLIT
+    choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
+    assert (choice.form, choice.reason) == (compare.FORM_PENDING, "段 1 の判定を待つ（A1 SPLIT）")
+
+
+def test_a_split_thinned_arm_counts_as_not_passing() -> None:
+    """**薄める腕の割れは「満たさない」で決まり**（F3 は選んだ形にだけ足す。§5.5）。"""
+    verdicts = _every_arm(A1=_verdict("A1", 0.02, 0.02), T19u=_split("T19u"))
+    choice = compare.choose_form(verdicts, _fold_scores(), NOISE)
+    assert (choice.form, choice.arm) == (compare.FORM_LARGER, "A1")
 
 
 # ── 段 2：列ごとの作り ────────────────────────────────────────
@@ -411,6 +450,19 @@ def test_column_wise_within_the_noise_and_the_limit() -> None:
     assert not capped.within, "雑音が大きくても ±0.1% を超えれば外"
     assert not compare.col_wise_check("F1", _scores(0.1), a0, noise, 1.6).passes
     assert not compare.col_wise_check("F1", _scores(0.1), a0, noise, None).passes
+
+
+def test_column_wise_needs_both_main_folds() -> None:
+    """**F1・F2 のそれぞれで**満たして初めて使ってよい。片方の折りだけでは言わない（§4.6）。"""
+    a0, noise = _scores(0.1), _scores(0.09995)
+    f1 = compare.col_wise_check("F1", _scores(0.1), a0, noise, 1.2)
+    f2 = compare.col_wise_check("F2", _scores(0.1), a0, noise, 1.2)
+    assert f1.passes and f2.passes
+    only_f1 = compare.ColWise((f1,))
+    assert (only_f1.lacking, only_f1.passes) == (("F2",), False)
+    assert compare.ColWise((f1, f2)).passes
+    slow = compare.ColWise((f1, compare.col_wise_check("F2", _scores(0.1), a0, noise, 1.6)))
+    assert (slow.lacking, slow.passes) == ((), False)
 
 
 # ── 段 3 ──────────────────────────────────────────────────────

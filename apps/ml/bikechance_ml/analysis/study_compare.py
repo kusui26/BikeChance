@@ -494,6 +494,8 @@ FORM_SMALL: Final[str] = "\N{GREEK SMALL LETTER BETA}"
 FORM_LARGE: Final[str] = "\N{GREEK SMALL LETTER GAMMA}"
 FORM_LARGER: Final[str] = "\N{GREEK SMALL LETTER DELTA}"
 FORM_NONE: Final[str] = "—"
+#: **まだ選べない**（要る腕の判定がそろっていない）。選ばないと決めた `FORM_NONE` とは違う。
+FORM_PENDING: Final[str] = "未定"
 
 #: 段 1 の腕と、予算ごとの薄める腕（§4.6 の表）。
 STAGE1_ARMS: Final[tuple[str, ...]] = ("A5", "A1")
@@ -501,11 +503,16 @@ SMALL_BUDGET_ARMS: Final[tuple[str, str]] = ("T19u", "T19e")
 LARGE_BUDGET_ARMS: Final[tuple[str, str]] = ("T38u", "T38e")
 WINDOW_ARM: Final[str] = "A5"
 ALL_DAYS_ARM: Final[str] = "A1"
+THINNED_ARMS: Final[tuple[str, ...]] = (*SMALL_BUDGET_ARMS, *LARGE_BUDGET_ARMS)
+#: 段 1 の腕は **PASS か FAIL** で決まる（割れは F3 で決める。§4.6）。
+STAGE1_SETTLED: Final[frozenset[str]] = frozenset({PASS, FAIL})
+#: 薄める腕は**主の 2 折りがそろえば**決まる（割れは満たさない側。F3 は選んだ形にだけ足す。§5.5）。
+THINNED_SETTLED: Final[frozenset[str]] = frozenset({PASS, FAIL, SPLIT})
 
 
 @dataclass(frozen=True)
 class FormChoice:
-    """段 2 の答え。`form` は `FORM_SMALL`・`FORM_LARGE`・`FORM_LARGER` か `FORM_NONE`。"""
+    """段 2 の答え。`form` は `FORM_` で始まる定数のどれか（未定の `FORM_PENDING` を含む）。"""
 
     form: str
     arm: str | None
@@ -532,12 +539,40 @@ def prefer(simple: str, other: str, scores: FoldScores, noise: Mapping[str, floa
 def choose_form(
     verdicts: Mapping[str, Verdict], scores: FoldScores, noise: Mapping[str, float]
 ) -> FormChoice:
-    """§4.6 の段 2 の表。**段 1 を満たす腕が無ければ選ばない。**"""
+    """§4.6 の段 2 の表。**要る腕の判定がそろうまで選ばない**（段 1 だけの比べで形を言わない）。"""
+    waiting = unsettled(verdicts, STAGE1_ARMS, STAGE1_SETTLED)
+    if waiting:
+        return FormChoice(FORM_PENDING, None, None, f"段 1 の判定を待つ（{waiting}）")
     passed = {name for name, one in verdicts.items() if one.outcome == PASS}
     stage1 = [name for name in STAGE1_ARMS if name in passed]
     if not stage1:
         return FormChoice(FORM_NONE, None, None, "段 1（A5・A1）を満たす腕が無いので、形を選ばない")
     best = max(verdicts[name].mean_improvement for name in stage1)
+    waiting = unsettled(verdicts, THINNED_ARMS, THINNED_SETTLED)
+    if waiting:
+        return FormChoice(FORM_PENDING, None, best, f"段 2 の判定を待つ（{waiting}）")
+    return _form_of(verdicts, passed, best, scores, noise)
+
+
+def unsettled(
+    verdicts: Mapping[str, Verdict], names: Sequence[str], settled: frozenset[str]
+) -> str:
+    """**まだ決まっていない腕**と、いまの判定（走っていなければ「まだ」）。みな決まれば空。"""
+    return "・".join(
+        f"{name} {verdicts[name].outcome if name in verdicts else 'まだ'}"
+        for name in names
+        if name not in verdicts or verdicts[name].outcome not in settled
+    )
+
+
+def _form_of(
+    verdicts: Mapping[str, Verdict],
+    passed: set[str],
+    best: float,
+    scores: FoldScores,
+    noise: Mapping[str, float],
+) -> FormChoice:
+    """要る腕がそろった後の選び方。**予算の小さい形から見る**（1,920 万行、3,800 万行の順）。"""
     small = [
         name
         for name in SMALL_BUDGET_ARMS
@@ -613,6 +648,24 @@ def col_wise_check(
 
 
 # ── 段 3（Q4）──────────────────────────────────────────────────
+@dataclass(frozen=True)
+class ColWise:
+    """Q3 の答え。**F1・F2 のそれぞれで**満たせば、L6 を使ってよい（§4.6）。"""
+
+    checks: tuple[ColWiseCheck, ...]
+
+    @property
+    def lacking(self) -> tuple[str, ...]:
+        """まだ比べられない主の折り（C0・A0・A0s のどれかが済んでいない）。"""
+        have = {one.fold for one in self.checks}
+        return tuple(fold for fold in MAIN_FOLDS if fold not in have)
+
+    @property
+    def passes(self) -> bool:
+        """**主の折りがそろい、どれでも満たす**ときだけ（片方の折りでは使ってよいと言わない）。"""
+        return not self.lacking and all(one.passes for one in self.checks)
+
+
 @dataclass(frozen=True)
 class LaterStart:
     """A3（10-05 から）か A1+（09-07 から）を、A1 と比べた答え。"""
