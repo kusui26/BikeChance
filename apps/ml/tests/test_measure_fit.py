@@ -282,8 +282,20 @@ def _python(code: str) -> list[str]:
 #: 乱数で 120 MiB を埋めて少し待つ子（**圧縮されない**ので、macOS でも常駐に出る）
 BIG_CHILD = "import os, time\nheld = os.urandom(120 * 1024 * 1024)\ntime.sleep(0.2)"
 
-#: 素の Python（`-c pass`）の山の上限。macOS（arm64）で測ると 11.3 MiB なので、余裕を見て 32 MiB
-BARE_PYTHON_CEILING_KIB = 32 * 1024
+#: 大きい子、小さい子の順に起こし、それぞれの山（KiB）を JSON で出す手伝い。
+#: **小さなプロセスから起こす**——Linux では、子の山に起こした側の常駐が入る（exec の前の像の
+#: 高水位が引き継がれる）。pytest から直に起こすと、小さい子の山が pytest の常駐（CI で 323 MiB）に
+#: なり、大きい子と見分けられない。
+TWO_CHILDREN = """
+import json, sys
+from bikechance_ml.jobs import measure_fit
+big = measure_fit.spawn_and_watch([sys.executable, "-c", sys.argv[1]], 0.05)
+small = measure_fit.spawn_and_watch([sys.executable, "-c", "pass"], 0.05)
+print(json.dumps([big.peak_kib, small.peak_kib]))
+"""
+
+#: 大きい子の山がこれに届かなければ、混ざったかを見分けられない（メモリが逼迫した Mac で起こる）。
+DISTINCT_PEAK_KIB = 64 * 1024
 
 
 def test_the_reused_entry_refuses_the_writing_flags() -> None:
@@ -314,14 +326,21 @@ def test_each_child_gets_its_own_peak() -> None:
     腕を続けて走らせる調べでは、それだと全部の腕が最初の山になる。
 
     **大きい子の山は機械の空きで揺れる**（8 GB の Mac で別の当てはめと並べると、120 MiB の
-    うち 47〜83 MiB しか常駐に載らなかった）。だから比べるのは、小さい子の山が素の Python の
-    上限に収まるかどうか。大きい子がその上限を超えなければ、混ざったかを見分けられないので飛ばす。
+    うち 47〜83 MiB しか常駐に載らなかった）。届かなければ見分けられないので飛ばす。
+    **飛ばすかどうかは大きい子だけで決める**（小さい子で決めると、混ざった回まで飛ばしてしまう）。
     """
-    big = measure_fit.spawn_and_watch(_python(BIG_CHILD), 0.05)
-    small = measure_fit.spawn_and_watch(_python("pass"), 0.05)
-    if big.peak_kib <= BARE_PYTHON_CEILING_KIB:
-        pytest.skip(f"大きい子の山（{big.peak_kib:,} KiB）が素の Python と見分けられない")
-    assert small.peak_kib <= BARE_PYTHON_CEILING_KIB, "前の子の山が混ざっています"
+    done = subprocess.run(
+        [sys.executable, "-c", TWO_CHILDREN, BIG_CHILD],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    big, small = json.loads(done.stdout)
+    if big < DISTINCT_PEAK_KIB:
+        pytest.skip(f"大きい子の山（{big:,} KiB）が小さすぎて見分けられない")
+    assert small < big / 2, f"前の子の山が混ざっています（大 {big:,} KiB・小 {small:,} KiB）"
 
 
 def test_the_exit_code_the_output_and_the_environment(tmp_path: Path) -> None:
