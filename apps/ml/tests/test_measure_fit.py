@@ -272,3 +272,66 @@ def test_the_module_runs_as_a_script() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert "--report" in done.stdout
+
+
+# ── 使い回す口（学習の窓の調べ。`analysis/window_study.py`）──────────────
+def _python(code: str) -> list[str]:
+    return [sys.executable, "-c", code]
+
+
+#: 乱数で 120 MiB を埋めて少し待つ子（**圧縮されない**ので、macOS でも常駐に出る）
+BIG_CHILD = "import os, time\nheld = os.urandom(120 * 1024 * 1024)\ntime.sleep(0.2)"
+
+#: 素の Python（`-c pass`）の山の上限。macOS（arm64）で測ると 11.3 MiB なので、余裕を見て 32 MiB
+BARE_PYTHON_CEILING_KIB = 32 * 1024
+
+
+def test_the_reused_entry_refuses_the_writing_flags() -> None:
+    """**使い回す口も書く旗を断る。** 子を起こす前に止める。"""
+    for forbidden in measure_fit.FORBIDDEN_ARGUMENTS:
+        with pytest.raises(measure_fit.ForbiddenArgumentError):
+            measure_fit.spawn_and_watch([*_python("pass"), forbidden], 0.05)
+
+
+def test_abbreviated_and_valued_writing_flags_are_refused_too() -> None:
+    """**argparse は旗の頭だけも受ける**（`--uplo` が `--upload` になる）。`=` の形も断る。"""
+    parsed = fit_lightgbm._arguments(["--from", "2026-09-08", "--to", "2026-09-18", "--uplo"])
+    assert parsed.upload, "頭だけの旗が通らないなら、この確かめは要らない"
+    for argument in ("--uplo", "--regis", "--upload=1", "--register=yes"):
+        with pytest.raises(measure_fit.ForbiddenArgumentError):
+            measure_fit.refuse_forbidden([*_python("pass"), argument])
+
+
+def test_reading_flags_and_the_separator_are_not_mistaken_for_writing_ones() -> None:
+    """**読む旗は通す。** `--report`・`--out`・区切りの `--` は書く旗の頭ではない。"""
+    measure_fit.refuse_forbidden(["--report", "r.md", "--out", "a.json.gz", "--", "--local"])
+
+
+def test_each_child_gets_its_own_peak() -> None:
+    """**山は子ごと。** 大きい子の後に小さい子を起こしても、小さい子の山は小さい。
+
+    `RUSAGE_CHILDREN` で測ると、2 回目にも 1 回目の山が出る（待ち終えた子ぜんぶの最大）。
+    腕を続けて走らせる調べでは、それだと全部の腕が最初の山になる。
+
+    **大きい子の山は機械の空きで揺れる**（8 GB の Mac で別の当てはめと並べると、120 MiB の
+    うち 47〜83 MiB しか常駐に載らなかった）。だから比べるのは、小さい子の山が素の Python の
+    上限に収まるかどうか。大きい子がその上限を超えなければ、混ざったかを見分けられないので飛ばす。
+    """
+    big = measure_fit.spawn_and_watch(_python(BIG_CHILD), 0.05)
+    small = measure_fit.spawn_and_watch(_python("pass"), 0.05)
+    if big.peak_kib <= BARE_PYTHON_CEILING_KIB:
+        pytest.skip(f"大きい子の山（{big.peak_kib:,} KiB）が素の Python と見分けられない")
+    assert small.peak_kib <= BARE_PYTHON_CEILING_KIB, "前の子の山が混ざっています"
+
+
+def test_the_exit_code_the_output_and_the_environment(tmp_path: Path) -> None:
+    """**終了コード・出力・環境変数がそのまま通る。**"""
+    log = tmp_path / "child.log"
+    code = "import os, sys\nprint(os.environ['STUDY_MARK'], file=sys.stderr)\nsys.exit(3)"
+    with log.open("wb") as handle:
+        watched = measure_fit.spawn_and_watch(
+            _python(code), 0.05, env={"STUDY_MARK": "arm-A0", "PATH": ""}, output=handle
+        )
+    assert watched.exit_code == 3
+    assert "arm-A0" in log.read_text(encoding="utf-8")
+    assert watched.seconds > 0

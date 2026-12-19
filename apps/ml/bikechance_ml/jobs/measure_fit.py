@@ -11,6 +11,11 @@
 
 **書かない。** 子に渡す引数は `child_argv` が組み立てる 1 か所だけで、
 `--upload` も `--register` も入らない（`tests/test_measure_fit.py` が留める）。
+**使い回す口（`spawn_and_watch`）も、その 2 つを含む引数は断る**——学習の窓の調べ
+（`analysis/window_study.py`）が腕ごとの引数を組み立てて呼ぶ。
+
+**山は子ごとに取る**（`os.wait4`）。`RUSAGE_CHILDREN` は待ち終えた子**ぜんぶ**の最大なので、
+1 つのプロセスから続けて何回も起こすと、前の回の山が次の回に混ざる。
 
 **山だけでなく曲線も残す。** 「どこが重いか」が分かれば次の梃子が決まる——
 読んだ表を抱えたまま行列を作るのか、当てはめそのものが重いのか（2026-09-20 に
@@ -30,15 +35,14 @@ import argparse
 import json
 import os
 import re
-import resource
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Final
+from typing import IO, Final
 
 #: 常駐の大きさを見に行く間隔。**細かくしすぎると測る側が重くなる**（1 回で `/proc` を 1 つ読む）。
 SAMPLE_INTERVAL_S: Final[float] = 1.0
@@ -83,6 +87,22 @@ class Sample:
     at_s: float
     rss_kib: int
     swap_kib: int
+
+
+class ForbiddenArgumentError(ValueError):
+    """書く旗（`--upload`・`--register`）を子に渡そうとした。**測る道具は書かない。**"""
+
+
+@dataclass(frozen=True)
+class Watched:
+    """子を 1 つ起こして見張った結果。**引数は呼ぶ側が持つ。**"""
+
+    #: **その子だけ**の常駐の高水位（`wait4`）。OOM キラーが見るのと同じ量
+    peak_kib: int
+    swap_peak_kib: int
+    seconds: float
+    exit_code: int
+    samples: tuple[Sample, ...]
 
 
 @dataclass(frozen=True)
@@ -171,11 +191,18 @@ def _both(kib: int) -> str:
     return f"{_gib(kib)} GiB（{kib * 1024:,} バイト）"
 
 
-def child_peak_kib() -> int:
-    """**待ち終えた子**の常駐の高水位。OOM キラーが見るのと同じ量である。"""
-    return to_kib(
-        resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, from_bytes=_RUSAGE_IN_BYTES
-    )
+def reap(child: subprocess.Popen[bytes]) -> tuple[int, int] | None:
+    """子が終わっていれば（終了コード、**その子だけ**の常駐の高水位 KiB）。まだなら `None`。
+
+    **`RUSAGE_CHILDREN` を使わない。** あれは待ち終えた子ぜんぶの最大なので、続けて起こすと
+    前の回の山が混ざる。`wait4` はその子 1 つの `rusage` を返す（単位は `ru_maxrss` と同じ）。
+    """
+    pid, status, usage = os.wait4(child.pid, os.WNOHANG)
+    if pid == 0:
+        return None
+    # **`Popen` にも終わったことを教える**（もう一度 `waitpid` させない）
+    child.returncode = os.waitstatus_to_exitcode(status)
+    return child.returncode, to_kib(usage.ru_maxrss, from_bytes=_RUSAGE_IN_BYTES)
 
 
 def tell(sample: Sample, told_at_s: float) -> float:
@@ -195,18 +222,21 @@ def tell(sample: Sample, told_at_s: float) -> float:
     return sample.at_s
 
 
-def watch(child: subprocess.Popen[bytes], interval_s: float) -> tuple[Sample, ...]:
-    """子が終わるまで常駐の大きさを測り続ける。**曲線が次の梃子を決める。**"""
+def watch(child: subprocess.Popen[bytes], interval_s: float) -> tuple[tuple[Sample, ...], int, int]:
+    """子が終わるまで常駐の大きさを測り続ける。**曲線が次の梃子を決める。**
+
+    返すのは（曲線、終了コード、その子の山）。
+    """
     started = time.monotonic()
     seen: list[Sample] = []
     told_at_s = 0.0
-    while child.poll() is None:
+    while (reaped := reap(child)) is None:
         now = read_status(child.pid)
         if now is not None:
             seen.append(Sample(time.monotonic() - started, now.rss_kib, now.swap_kib))
             told_at_s = tell(seen[-1], told_at_s)
         time.sleep(interval_s)
-    return tuple(seen)
+    return tuple(seen), *reaped
 
 
 def read_rows(report: Path) -> tuple[int, int] | None:
@@ -219,19 +249,59 @@ def read_rows(report: Path) -> tuple[int, int] | None:
     return int(found.group(1).replace(",", "")), int(found.group(2).replace(",", ""))
 
 
-def measure(window: Window, report: Path, interval_s: float = SAMPLE_INTERVAL_S) -> Measured:
-    """当てはめを 1 回起こして測る。**子の出力はそのまま親へ流す**（記録に残す）。"""
+def refuse_forbidden(argv: Sequence[str]) -> None:
+    """**書く旗を含む引数は断る。** 使い回す側が組み立てた引数も、ここを通す。
+
+    argparse は旗の**頭だけ**（`--uplo` は `--upload`）も `--upload=…` の形も受けるので、
+    それも断る（`names_forbidden`）。
+    """
+    found = sorted({one for one in argv if names_forbidden(one)})
+    if found:
+        raise ForbiddenArgumentError(f"測る道具は書きません: {' '.join(found)}")
+
+
+def names_forbidden(argument: str) -> bool:
+    """この引数が書く旗を指すか。**頭だけ・`=` 付きも含める**（`--` だけは区切りで、旗でない）。"""
+    name = argument.split("=", 1)[0]
+    if not name.startswith("--") or name == "--":
+        return False
+    return any(flag.startswith(name) for flag in FORBIDDEN_ARGUMENTS)
+
+
+def spawn_and_watch(
+    argv: Sequence[str],
+    interval_s: float = SAMPLE_INTERVAL_S,
+    *,
+    env: Mapping[str, str] | None = None,
+    output: IO[bytes] | None = None,
+) -> Watched:
+    """子を 1 つ起こして、終わるまで見張る。**書く旗は断る。**
+
+    `output` を渡すと、子の標準出力と標準エラーをそこへ書く（渡さなければ親へ流す）。
+    """
+    refuse_forbidden(argv)
     started = time.monotonic()
-    child = subprocess.Popen(child_argv(window, report))
-    samples = watch(child, interval_s)
-    code = child.wait()
-    return Measured(
-        window=window,
-        peak_kib=child_peak_kib(),
+    child = subprocess.Popen(list(argv), env=env, stdout=output, stderr=output)
+    samples, code, peak = watch(child, interval_s)
+    return Watched(
+        peak_kib=peak,
         swap_peak_kib=max((one.swap_kib for one in samples), default=0),
         seconds=time.monotonic() - started,
         exit_code=code,
         samples=samples,
+    )
+
+
+def measure(window: Window, report: Path, interval_s: float = SAMPLE_INTERVAL_S) -> Measured:
+    """当てはめを 1 回起こして測る。**子の出力はそのまま親へ流す**（記録に残す）。"""
+    watched = spawn_and_watch(child_argv(window, report), interval_s)
+    return Measured(
+        window=window,
+        peak_kib=watched.peak_kib,
+        swap_peak_kib=watched.swap_peak_kib,
+        seconds=watched.seconds,
+        exit_code=watched.exit_code,
+        samples=watched.samples,
         rows=read_rows(report),
     )
 

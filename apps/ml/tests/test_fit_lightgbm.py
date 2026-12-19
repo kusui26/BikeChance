@@ -609,7 +609,9 @@ def test_the_fit_matrix_is_built_once_for_all_candidates(
         datasets.append(getattr(target, "name", ""))
         return "dataset"
 
-    def growing(data: object, target: object, one: Candidate, blocks: object) -> fit.Grown:
+    def growing(
+        data: object, target: object, one: Candidate, blocks: object, tuning: object = None
+    ) -> fit.Grown:
         grown.append((getattr(target, "name", ""), one))
         return fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
 
@@ -717,6 +719,7 @@ def test_the_run_reads_the_profiles_by_default(
         climate_source: climatology.Source,
         wanted: Sequence[Candidate],
         compared: object = None,
+        tuning: object = None,
     ) -> fit.Fitted:
         handed.append(climate_source)
         return _fitted(1.0, 1.0, 1.0)

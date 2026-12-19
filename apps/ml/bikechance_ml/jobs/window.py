@@ -35,6 +35,7 @@ import pyarrow.parquet as pq
 
 from bikechance_ml.eval.dataset import NEEDED_COLUMNS, Samples, merge, to_chunk
 from bikechance_ml.features import coverage, fingerprint
+from bikechance_ml.features.arrays import Bools
 from bikechance_ml.features.grid import features_path
 from bikechance_ml.features.schema import WEATHER_COLUMNS
 from bikechance_ml.io.supabase import SupabaseIo
@@ -123,23 +124,31 @@ def samples_of(window: Window) -> Samples:
     return merge([to_chunk(_open(window.bodies[day], NEEDED_COLUMNS)) for day in window.days])
 
 
-def matrix_of(window: Window, days: Sequence[date]) -> matrix.Matrix:
+def matrix_of(
+    window: Window, days: Sequence[date], keep: Mapping[date, Bools] | None = None
+) -> matrix.Matrix:
     """その日ぶんだけの行列。**1 日読んでは区間を埋めて捨てる**（§12 の 168）。
 
     **窓に無い日を渡せない**（`rows_of` が `KeyError` で止まる）。黙って短い行列を
     作ると、**埋め残した行がゴミのまま学習に入る**。
+
+    `keep` は**薄めた日の残す行**（`models/thinning.py`。`docs/261219_PLAN_memory.md` §4.3）。
+    載っていない日は全部の行を使う。**場所は残す行のぶんだけ確保する。**
     """
-    built = matrix.empty(rows_of(window, days))
+    chosen = keep or {}
+    built = matrix.empty(rows_of(window, days, chosen))
     at = 0
     for day in days:
-        at = matrix.fill(built, at, _open(window.bodies[day], matrix.MODEL_COLUMNS))
+        table = _open(window.bodies[day], matrix.MODEL_COLUMNS)
+        at = matrix.fill(built, at, table, chosen.get(day))
     matrix.refuse_unfilled(built, at)
     return built
 
 
-def rows_of(window: Window, days: Sequence[date]) -> int:
-    """その日ぶんの行数の合計。**読めなかった日を混ぜたら止まる。**"""
-    return sum(window.rows[day] for day in days)
+def rows_of(window: Window, days: Sequence[date], keep: Mapping[date, Bools] | None = None) -> int:
+    """その日ぶんの行数の合計（薄めた日は残す行の数）。**読めなかった日を混ぜたら止まる。**"""
+    chosen = keep or {}
+    return sum(window.rows[day] if day not in chosen else int(chosen[day].sum()) for day in days)
 
 
 def _weather_only(body: bytes) -> pa.Table:
