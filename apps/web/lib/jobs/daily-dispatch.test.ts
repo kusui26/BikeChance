@@ -88,6 +88,18 @@ describe("昨日の枠がどこまでそろっているか", () => {
     });
   });
 
+  it("**早すぎて skipped で閉じた回は済みと数えない**（後の回がやり直す。W15 プランの所見 259）", () => {
+    const too_early = { reason: "lookahead_not_ready", ready_at: "2026-11-29T19:00:00+00:00" };
+    const state = stateOf([
+      row(1, "build_features", "skipped", "2026-11-29T15:11:00Z", { date: TARGET, ...too_early }),
+      row(2, "evaluate_daily", "skipped", "2026-11-29T15:42:00Z", {
+        metric_date: TARGET,
+        ...too_early,
+      }),
+    ]);
+    expect(state).toMatchObject({ features: false, evaluate: false });
+  });
+
   it("**日次評価は `metric_date` で見る**（`date` の欄は無い）", () => {
     const state = stateOf([
       row(1, "evaluate_daily", "ok", "2026-11-30T01:01:00Z", { date: TARGET }),
