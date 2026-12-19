@@ -54,12 +54,14 @@ from bikechance_ml.features.constants import (
     LOOKAHEAD_HOURS,
 )
 from bikechance_ml.features.grid import (
+    NOT_READY_REASON,
     Grid,
     build_grid,
     day_start,
     jst_yesterday,
     parquet_hours,
     to_epoch_ms,
+    window_ready_at,
 )
 from bikechance_ml.io import fanout
 from bikechance_ml.io.supabase import open_storage
@@ -540,6 +542,33 @@ def to_detail(summary: EvaluateSummary) -> dict[str, object]:
     return summary.as_dict()
 
 
+def not_ready_detail(day: date, now: datetime) -> dict[str, object] | None:
+    """**窓の実測がまだ畳まれていない時刻なら**、閉じる記録の中身を返す（所見 259）。"""
+    ready_at = window_ready_at(day, LOOKBACK_HOURS, LOOKAHEAD_HOURS)
+    if now >= ready_at:
+        return None
+    return {
+        "metric_date": day.isoformat(),
+        "reason": NOT_READY_REASON,
+        "ready_at": ready_at.isoformat(),
+    }
+
+
+def skip_if_not_ready(port: EvaluatePort, day: date, now: datetime) -> bool:
+    """早すぎる回は**測らず書かず**、`skipped` で閉じる（W16 プランの W16-02）。
+
+    先読みの実測が欠けたまま測ると、遅い水平の行が抜けた値で前の完全な行を上書きする
+    （2026-12-16 00:42 の回）。`skipped` は済みと数えないので、後の回がやり直す。
+    """
+    detail = not_ready_detail(day, now)
+    if detail is None:
+        return False
+    run_id = recording.started_quietly(port, JOB_NAME)
+    recording.record_quietly(port, run_id, "skipped", detail)
+    print(json.dumps({**detail, "wrote": False}, ensure_ascii=False, indent=2))
+    return True
+
+
 # ── 実行（GitHub Actions から）──────────────────────────────────
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="配った確率の実運用 Brier を 1 日ぶん測る")
@@ -560,6 +589,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     options = _arguments(argv)
     day = date.fromisoformat(options.date) if options.date else jst_yesterday(datetime.now(UTC))
     with open_storage(read_storage_config()) as source:
+        if options.write and skip_if_not_ready(source, day, datetime.now(UTC)):
+            return 0
         summary = run_evaluation(source, day) if options.write else measure_only(source, day)
     print(json.dumps({**to_detail(summary), "wrote": options.write}, ensure_ascii=False, indent=2))
     return 0 if summary.ok else 1
