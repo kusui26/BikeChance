@@ -23,6 +23,9 @@ DRIVE_ROOT: Final[str] = "/content/drive/MyDrive"
 #: Actions と同じスレッド数（§4.7）と、走らせてよい RAM の下限（§5.2）。
 THREADS: Final[int] = 4
 MIN_RAM_GIB: Final[int] = 45
+#: モジュールを走らせる口。**`--frozen`**：uv.lock を読むだけで、解き直さず書き換えない
+#: （Colab の uv は最新なので、Actions と同じ依存の版を保つ）。
+MODULE: Final[str] = "uv run --frozen python -m bikechance_ml.analysis"
 
 
 class NotebookError(ValueError):
@@ -102,15 +105,21 @@ def _install_cell() -> str:
 
 
 def _data_cell() -> str:
-    ml = f"cd {CLONE_DIR}/apps/ml && uv run python -m bikechance_ml.analysis"
+    """RAM を確かめ、入力を写す。**手元の写しが目録と合えば写し直さない**（毎回 2 GB 写さない）。"""
+    verify = f"{MODULE}.mirror verify --root {DATA_DIR}"
     return "\n".join(
         [
             "%%bash",
             "set -euo pipefail",
-            f"{ml}.window_study env --min-ram-gib {MIN_RAM_GIB}",
-            f"mkdir -p {DATA_DIR}",
-            f'cp -r "$DRIVE/data/." {DATA_DIR}/',
-            f"{ml}.mirror verify --root {DATA_DIR}",
+            f"cd {CLONE_DIR}/apps/ml",
+            f"{MODULE}.window_study env --min-ram-gib {MIN_RAM_GIB}",
+            f"if [ -f {DATA_DIR}/manifest.json ] && {verify}; then",
+            '  echo "手元の写しは目録と一致しているので、写し直さない"',
+            "else",
+            f"  rm -rf {DATA_DIR} && mkdir -p {DATA_DIR}",
+            f'  cp -r "$DRIVE/data/." {DATA_DIR}/',
+            f"  {verify}",
+            "fi",
         ]
     )
 
@@ -122,7 +131,7 @@ def _run_cell(stage: str) -> str:
             "%%bash",
             "set -euo pipefail",
             f"cd {CLONE_DIR}/apps/ml",
-            f"uv run python -m bikechance_ml.analysis.window_study run {chosen} \\",
+            f"{MODULE}.window_study run {chosen} \\",
             f'  --local {DATA_DIR} --out "$DRIVE/runs" --scratch {SCRATCH_DIR} --threads {THREADS}',
         ]
     )
@@ -134,7 +143,7 @@ def _compare_cell() -> str:
             "%%bash",
             "set -euo pipefail",
             f"cd {CLONE_DIR}/apps/ml",
-            "uv run python -m bikechance_ml.analysis.window_study compare \\",
+            f"{MODULE}.window_study compare \\",
             f'  --runs "$DRIVE/runs" --out "$DRIVE/summary" --local {DATA_DIR}',
             'head -n 60 "$DRIVE/summary/compare.md"',
         ]

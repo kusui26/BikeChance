@@ -246,6 +246,17 @@ def test_the_notebook_is_pinned_and_holds_no_secret(tmp_path: Path) -> None:
         study_notebook.notebook("abc123", "https://example.invalid/repo.git", "x", "1")
 
 
+def test_the_notebook_keeps_the_locked_versions_and_reuses_a_good_copy() -> None:
+    """**uv.lock を書き換えない**（`--frozen`）。**手元の写しが目録と合えば、写し直さない。**"""
+    text = study_notebook.to_text(
+        study_notebook.notebook("e" * 40, "https://example.invalid/r.git", "x", "1")
+    )
+    assert text.count("uv run --frozen python -m") == 5
+    assert "uv run python" not in text
+    data = study_notebook._data_cell()
+    assert data.index("manifest.json ] &&") < data.index("cp -r") < data.rindex("mirror verify")
+
+
 def test_the_notebook_can_run_chosen_runs() -> None:
     sha = "f" * 40
     document = study_notebook.notebook(sha, "https://example.invalid/r.git", "x", "F3/A0,F3/A0s")
