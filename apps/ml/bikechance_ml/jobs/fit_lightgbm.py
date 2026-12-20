@@ -530,11 +530,19 @@ def row_scales(window: Window, made: thinning.ThinPlan, keep: Mapping[date, Bool
 def dataset_for(
     built: matrix.Matrix, samples: Samples, rows: TrainRows, target: Target
 ) -> lgb.Dataset:
-    """1 ターゲットぶんの `Dataset`。**候補の間で使い回す**（違うのは本数と学習率だけ）。
+    """学習の `Dataset`。**候補の間でも、2 つのターゲットの間でも使い回す**（L1）。
 
     重みは §6.2 の逆抽出確率（`samples.weight`）。**使い回しても作り直しても同じ森が出る**
     （2026-09-27 に 3 組の本数と学習率で確かめた：モデルの文字列が完全に一致）。候補ごとに
     作り直すと、28 日ぶんのビン分けを候補の数だけ払う。
+
+    **ターゲットで違うのはラベルだけ**なので、ラベルを付け替えて使い回す（`_grow_target`。
+    `docs/261219_PLAN_memory.md` §6.1 の L1）。ビン分けはラベルに依らず、単調制約は当てはめの
+    パラメータなので、別々に作ったときとモデルの文字列が同じになる（`tests/test_fit_dataset.py`）。
+
+    **行列は作った後に捨てる**（`free_raw_data=True`）。最初の当てはめでビン分けが済むと、
+    LightGBM は行列への参照を手放す。呼ぶ側が行列を持ち続けなければ（`fit_candidates`）、
+    学習の行列（1 行 274 B）が当てはめの最中に残らない。
 
     **`u` で薄めた行は重みを n/k 倍する**（`models/thinning.py`）。薄めなければ、いまの作りと
     同じ値を渡す。
@@ -542,12 +550,17 @@ def dataset_for(
     weight = samples.weight[rows.mask].astype(np.float64)
     return lgb.Dataset(
         built.values,
-        label=samples.y(target)[rows.mask].astype(np.float64),
+        label=labels_for(samples, rows, target),
         weight=weight if rows.scale is None else weight * rows.scale,
         feature_name=list(built.columns),
-        categorical_feature=list(matrix.categorical_indices()),
-        free_raw_data=False,
+        categorical_feature=list(matrix.categorical_indices(built.columns)),
+        free_raw_data=True,
     )
+
+
+def labels_for(samples: Samples, rows: TrainRows, target: Target) -> Float64:
+    """1 ターゲットの答え（学習の行だけ）。**行はターゲットで変わらない**（マスクは 1 つ）。"""
+    return np.asarray(samples.y(target)[rows.mask], dtype=np.float64)
 
 
 def params_for(
@@ -613,24 +626,27 @@ def fit_candidates(
     rows: TrainRows | None = None,
     tuning: Tuning = DEFAULT_TUNING,
 ) -> dict[str, dict[Candidate, Grown]]:
-    """ターゲット → 候補 → 森。**学習の行列は 1 度だけ作る**（W5 プラン §12 の 168）。
+    """ターゲット → 候補 → 森。**学習の行列も `Dataset` も 1 度だけ作る**（§12 の 168・L1）。
 
-    ターゲットで違うのはラベルと重みだけで、候補で違うのは本数と学習率だけである。
-    `Dataset` はターゲットごとに 1 つ作り、そのターゲットの候補を育て終えたら捨てる。
+    ターゲットで違うのはラベルだけで、候補で違うのは本数と学習率だけである。`Dataset` は
+    1 つ作り、ターゲットごとにラベルを付け替えて使い回す（`dataset_for`）。
+
+    **行列は `Dataset` にだけ持たせる。** ここで名前を付けて持つと、ビン分けが済んだ後も
+    行列が残る（L1 で削りたい 1 行 274 B）。
 
     `rows` は学習の行（薄めたときは残す行。`train_rows`）。無ければ学習の日の行ぜんぶ。
     """
     chosen = rows if rows is not None else TrainRows(mask_of(samples, split.fit))
-    fitting = matrix_of(window, split.fit, chosen.keep)
+    dataset = dataset_for(matrix_of(window, split.fit, chosen.keep), samples, chosen, TARGETS[0])
     memory_trace.mark("fit_matrix")
     return {
-        target.name: _grow_target(fitting, samples, chosen, target, wanted, blocks, tuning)
+        target.name: _grow_target(dataset, samples, chosen, target, wanted, blocks, tuning)
         for target in TARGETS
     }
 
 
 def _grow_target(
-    fitting: matrix.Matrix,
+    dataset: lgb.Dataset,
     samples: Samples,
     rows: TrainRows,
     target: Target,
@@ -638,7 +654,8 @@ def _grow_target(
     blocks: Sequence[Features],
     tuning: Tuning,
 ) -> dict[Candidate, Grown]:
-    dataset = dataset_for(fitting, samples, rows, target)
+    """1 ターゲットの候補を育てる。**ラベルを付け替えてから**（最初のターゲットでは同じ値）。"""
+    dataset.set_label(labels_for(samples, rows, target))
     grown: dict[Candidate, Grown] = {}
     for one in wanted:
         grown[one] = grow(dataset, target, one, blocks, tuning)

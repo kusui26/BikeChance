@@ -25,7 +25,7 @@ from bikechance_ml.jobs import fit_lightgbm as fit
 from bikechance_ml.jobs import memory_trace
 from bikechance_ml.jobs.window import Window, matrix_of
 from bikechance_ml.models import matrix, thinning
-from tests.test_fit_lightgbm import CANDIDATE, VERSION, _dataset, _fitted
+from tests.test_fit_lightgbm import CANDIDATE, VERSION, Unbinned, _dataset, _fitted
 from tests.test_model_artifact import ARTIFACT
 from tests.test_window import read_local, write_samples
 
@@ -56,7 +56,7 @@ def _no_forest(monkeypatch: pytest.MonkeyPatch) -> None:
     """森は小さな成果物の森で代える（見たいのは行の流れと書き出し）。"""
     same = fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
     monkeypatch.setattr(fit, "grow", lambda *args: same)
-    monkeypatch.setattr(fit, "dataset_for", lambda *args: None)
+    monkeypatch.setattr(fit, "dataset_for", lambda *args: Unbinned())
 
 
 # ── 秘密を読まない ────────────────────────────────────────────
