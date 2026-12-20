@@ -1,4 +1,4 @@
-"""学習の窓の調べの比べ（`docs/261219_PLAN_memory.md` §4.5〜§4.7）。**計算だけ。**
+"""学習の窓の調べの比べ（`docs/261219_PLAN_memory.md` §4.5〜§4.7・§15〜§17）。**計算だけ。**
 
 読み書きは `analysis/window_study.py`、表と文は `analysis/study_report.py` が持つ。
 
@@ -700,6 +700,285 @@ def later_start(
     return LaterStart(arm, tuple(folds), by_fold)
 
 
+# ── 段 F（§16.3）：足す列の族 ─────────────────────────────────
+# 規則 1〜4 は段 1 と同じ（`fold_check`・`Verdict`。基準は A0、雑音は A0s。線は +0.5%）。
+#: 段 F の腕。**並びは簡単な順**（FL は表を足さない → LG → FLG）。
+FAMILY_ARMS: Final[tuple[str, ...]] = ("FL", "LG", "FLG")
+#: 2 折りの平均の改善が、満たすものの最大の何割以上なら、簡単な方を選ぶか。
+FAMILY_SHARE_OF_BEST: Final[float] = 0.8
+#: 単調制約の確かめ：FLG と、足した制約を外した FLG−。
+CONSTRAINED_ARM: Final[str] = "FLG"
+UNCONSTRAINED_ARM: Final[str] = "FLG-"
+#: 段 F の腕は**主の 2 折りがそろえば**決まる（割れは満たさない側。F3 は走らせない）。
+FAMILY_SETTLED: Final[frozenset[str]] = frozenset({PASS, FAIL, SPLIT})
+
+
+@dataclass(frozen=True)
+class FamilyChoice:
+    """段 F の答え。**`arm` が None で `pending` でなければ、v4 のまま**（§18.6）。"""
+
+    arm: str | None
+    pending: bool
+    best_gain: float | None
+    reason: str
+
+
+def choose_family(verdicts: Mapping[str, Verdict]) -> FamilyChoice:
+    """§16.3 の判定。**満たす族のうち、平均の改善が最良の 8 割以上で、いちばん簡単なもの。**"""
+    waiting = unsettled(verdicts, FAMILY_ARMS, FAMILY_SETTLED)
+    if waiting:
+        return FamilyChoice(None, True, None, f"段 F の判定を待つ（{waiting}）")
+    passed = [name for name in FAMILY_ARMS if verdicts[name].outcome == PASS]
+    if not passed:
+        return FamilyChoice(None, False, None, "FL・LG・FLG のどれも満たさないので、v4 のまま")
+    best = max(verdicts[name].mean_improvement for name in passed)
+    chosen = next(
+        name for name in passed if verdicts[name].mean_improvement >= FAMILY_SHARE_OF_BEST * best
+    )
+    reason = (
+        f"満たす族（{'・'.join(passed)}）のうち、平均の改善が最良（{best:+.3%}）の 8 割以上で、"
+        "いちばん簡単なもの（FL → LG → FLG の順）"
+    )
+    return FamilyChoice(chosen, False, best, reason)
+
+
+@dataclass(frozen=True)
+class ConstraintChoice:
+    """足した単調制約を外すか（§16.3）。**F1・F2 の両方で、FLG− が FLG より雑音の 2 倍以上
+    良いときだけ外す。** 折りがそろうまでは決めない（`drop` が None）。
+    """
+
+    #: 折り → （FLG に対する FLG− の改善、雑音）
+    by_fold: Mapping[str, tuple[float, float]]
+
+    @property
+    def drop(self) -> bool | None:
+        if not set(MAIN_FOLDS) <= set(self.by_fold):
+            return None
+        return all(value >= NOISE_MULTIPLE * noise for value, noise in self.by_fold.values())
+
+
+def choose_constraints(scores: FoldScores, noise: Mapping[str, float]) -> ConstraintChoice:
+    pair = {CONSTRAINED_ARM, UNCONSTRAINED_ARM}
+    usable = [fold for fold in MAIN_FOLDS if fold in noise and pair <= set(scores.get(fold, {}))]
+    return ConstraintChoice(
+        {
+            fold: (
+                gain(scores[fold][UNCONSTRAINED_ARM], scores[fold][CONSTRAINED_ARM]),
+                noise[fold],
+            )
+            for fold in usable
+        }
+    )
+
+
+# ── 段 G（§17.2）：森のつまみ ─────────────────────────────────
+#: 段 G の基準（G1 ＝ A1 と v5）と雑音（G1s）。
+KNOB_BASE_ARM: Final[str] = "G1"
+KNOB_NOISE_ARM: Final[str] = "G1s"
+#: つまみの腕と、改善の下限（G1 に対して）。**費用の無い G2 は低く、推論の費用が増える G3・G4 は
+#: 高くした**（§17.2 の「線の決め方」）。
+KNOB_FLOORS: Final[Mapping[str, float]] = {"G2": 0.001, "G3": 0.002, "G4": 0.003}
+KNOB_ARMS: Final[tuple[str, ...]] = tuple(KNOB_FLOORS)
+#: G3（葉 255）は、検証の行を予測する時間が G1 の何倍までか（同じ機械・同じスレッド）。
+LEAVES_ARM: Final[str] = "G3"
+LEAVES_TIME_RATIO: Final[float] = 1.15
+#: G4（100 本）は予算の承認が要る。**CHAL-05 で承認済み**（2026-12-21。規則を満たせば入れてよい）。
+TREES_ARM: Final[str] = "G4"
+TREES_BUDGET_APPROVED: Final[bool] = True
+#: 2 つ以上通ったときに走らせる、組み合わせの腕（`study_arms.ARMS` の G5-*）。
+COMBINED_ARMS: Final[Mapping[frozenset[str], str]] = {
+    frozenset({"G2", "G3"}): "G5-23",
+    frozenset({"G2", "G4"}): "G5-24",
+    frozenset({"G3", "G4"}): "G5-34",
+    frozenset({"G2", "G3", "G4"}): "G5-234",
+}
+
+
+@dataclass(frozen=True)
+class KnobCheck:
+    """1 つの折りの、つまみの規則（§17.2）。**守り**は §15.2 の 2〜4（バケツ・雨の夜・ECE）。"""
+
+    fold: str
+    improvement: float
+    noise: float
+    floor: float
+    #: （切り口、札）→ G1 に対する改善。**検証の行に無い札は入らない**
+    weak: Mapping[tuple[str, str], float]
+    ece_passes: bool
+    #: 予測の時間の比（G1 に対して）。G3 だけが見る
+    time_ratio: float | None = None
+    needs_time: bool = False
+
+    @property
+    def threshold(self) -> float:
+        return max(self.floor, NOISE_MULTIPLE * self.noise)
+
+    @property
+    def gains_enough(self) -> bool:
+        return self.improvement >= self.threshold
+
+    @property
+    def guarded(self) -> bool:
+        weak = all(value >= WEAK_FLOORS[where] for where, value in self.weak.items())
+        return weak and self.ece_passes
+
+    @property
+    def fast_enough(self) -> bool:
+        if not self.needs_time:
+            return True
+        return self.time_ratio is not None and self.time_ratio <= LEAVES_TIME_RATIO
+
+    @property
+    def passes(self) -> bool:
+        return self.gains_enough and self.guarded and self.fast_enough
+
+
+def knob_check(
+    fold: str,
+    arm: str,
+    scores: Mapping[str, Scores],
+    ece_passes: bool,
+    time_ratio: float | None = None,
+) -> KnobCheck:
+    """1 つの折りで、つまみの腕を G1 と比べる。**雑音は G1s と G1 の差**（全体）。"""
+    ours, base = scores[arm], scores[KNOB_BASE_ARM]
+    weak = {where: gain(ours, base, *where) for where in WEAK_FLOORS if ours.at(*where) is not None}
+    return KnobCheck(
+        fold=fold,
+        improvement=gain(ours, base),
+        noise=abs(gain(scores[KNOB_NOISE_ARM], base)),
+        floor=KNOB_FLOORS[arm],
+        weak=weak,
+        ece_passes=ece_passes,
+        time_ratio=time_ratio,
+        needs_time=arm == LEAVES_ARM,
+    )
+
+
+@dataclass(frozen=True)
+class KnobVerdict:
+    """つまみの判定。**F1・F2 の両方で満たし**、G4 は予算の承認もあるときだけ PASS。"""
+
+    arm: str
+    checks: tuple[KnobCheck, ...]
+
+    @property
+    def complete(self) -> bool:
+        return set(MAIN_FOLDS) <= {one.fold for one in self.checks}
+
+    @property
+    def approved(self) -> bool:
+        return self.arm != TREES_ARM or TREES_BUDGET_APPROVED
+
+    @property
+    def outcome(self) -> str:
+        if not self.complete:
+            return INCOMPLETE
+        return PASS if self.approved and all(one.passes for one in self.checks) else FAIL
+
+    @property
+    def mean_improvement(self) -> float:
+        return (
+            sum(one.improvement for one in self.checks) / len(self.checks) if self.checks else 0.0
+        )
+
+
+@dataclass(frozen=True)
+class KnobChoice:
+    """段 G の答え。`chosen` は G1（つまみを入れない）・つまみの腕・G5 のどれか。"""
+
+    passed: tuple[str, ...]
+    #: 2 つ以上通ったときの組み合わせの腕（走らせる回）
+    combined: str | None
+    chosen: str | None
+    pending: bool
+    reason: str
+
+
+def choose_knobs(
+    verdicts: Mapping[str, KnobVerdict], scores: FoldScores, noise: Mapping[str, float]
+) -> KnobChoice:
+    """§17.2 の判定。**2 つ以上通ったら G5 を走らせ、G5 が最良より −noise_G 以上なら G5。**"""
+    waiting = [arm for arm in KNOB_ARMS if arm not in verdicts or not verdicts[arm].complete]
+    if waiting:
+        return KnobChoice((), None, None, True, f"段 G の判定を待つ（{'・'.join(waiting)}）")
+    passed = tuple(arm for arm in KNOB_ARMS if verdicts[arm].outcome == PASS)
+    if not passed:
+        return KnobChoice((), None, KNOB_BASE_ARM, False, "どのつまみも満たさないので、G1 のまま")
+    best = max(passed, key=lambda arm: verdicts[arm].mean_improvement)
+    if len(passed) == 1:
+        return KnobChoice(passed, None, best, False, f"満たすつまみは {best} だけ")
+    return _combined_choice(passed, best, scores, noise)
+
+
+def _combined_choice(
+    passed: tuple[str, ...], best: str, scores: FoldScores, noise: Mapping[str, float]
+) -> KnobChoice:
+    combined = COMBINED_ARMS[frozenset(passed)]
+    if not all(fold in noise and combined in scores.get(fold, {}) for fold in MAIN_FOLDS):
+        reason = f"{combined} を F1・F2 で走らせる（--only F1/{combined},F2/{combined}）"
+        return KnobChoice(passed, combined, None, True, reason)
+    keeps = all(
+        gain(scores[fold][combined], scores[fold][best]) >= -noise[fold] for fold in MAIN_FOLDS
+    )
+    chosen = combined if keeps else best
+    reason = f"{combined} は最良の {best} より −noise_G 以上{'' if keeps else 'に届かない'}"
+    return KnobChoice(passed, combined, chosen, False, reason)
+
+
+# ── Q7（§15.2）：全日の行は、直近 28 日より悪くないか ──────────
+#: 段 F の族 → （全日の腕、直近 28 日の腕）。族が無ければ段 1 の A1 と A0（v4）で見る。
+ROWS_PAIRS: Final[Mapping[str | None, tuple[str, str]]] = {
+    "FLG": ("G1", "FLG"),
+    "FL": ("G1-FL", "FL"),
+    "LG": ("G1-LG", "LG"),
+    None: ("A1", "A0"),
+}
+
+
+@dataclass(frozen=True)
+class RowsCheck:
+    """1 つの折りの Q7（§15.2 の規則 1〜4）。改善は全日の腕の、直近 28 日の腕に対する値。"""
+
+    fold: str
+    improvement: float
+    noise: float
+    weak: Mapping[tuple[str, str], float]
+    ece_passes: bool
+
+    @property
+    def passes(self) -> bool:
+        weak = all(value >= WEAK_FLOORS[where] for where, value in self.weak.items())
+        return self.improvement >= -self.noise and weak and self.ece_passes
+
+
+@dataclass(frozen=True)
+class RowsChoice:
+    """Q7 の答え。**F1・F2 の両方で満たせば全日（A1）**、満たさなければ直近 28 日と雨の夜。"""
+
+    pair: tuple[str, str]
+    checks: tuple[RowsCheck, ...]
+
+    @property
+    def complete(self) -> bool:
+        return set(MAIN_FOLDS) <= {one.fold for one in self.checks}
+
+    @property
+    def all_days(self) -> bool | None:
+        return all(one.passes for one in self.checks) if self.complete else None
+
+
+def rows_check(
+    fold: str, pair: tuple[str, str], scores: Mapping[str, Scores], noise: float, ece_passes: bool
+) -> RowsCheck:
+    ours, theirs = scores[pair[0]], scores[pair[1]]
+    weak = {
+        where: gain(ours, theirs, *where) for where in WEAK_FLOORS if ours.at(*where) is not None
+    }
+    return RowsCheck(fold, gain(ours, theirs), noise, weak, ece_passes)
+
+
 # ── R0（§4.7）：木の構造の突き合わせ ───────────────────────────
 #: 値ではなく形を決める欄。**ここが 1 つでも違えば、違う森である。**
 STRUCTURE_FIELDS: Final[tuple[str, ...]] = tuple(
@@ -833,3 +1112,37 @@ def artifact_gap(ours: LightGbmArtifact, theirs: LightGbmArtifact) -> ArtifactGa
         if name in ours.forests and name in theirs.forests
     )
     return ArtifactGap((*differing, *missing), forests)
+
+
+# ── 段 F の前の確かめ（§5.6）：A0 を E1・E2 のコードで当てはめ直す ─────
+@dataclass(frozen=True)
+class RerunCheck:
+    """F1 の A0e（いまのコード）と A0（段 1 のコード）。**森も確率も、ビット単位で同じか。**
+
+    同じなら、段 1 の A0・A0s・A1 を段 F・G の基準に使い回してよい（§16.3）。
+    """
+
+    gap: ArtifactGap
+    #: 候補（森）の確率の差の最大（ターゲットをまとめて）
+    probability_gap: float
+
+    @property
+    def identical(self) -> bool:
+        return self.gap.identical and self.probability_gap == 0.0
+
+
+def candidate_gap(ours: Probabilities, theirs: Probabilities) -> float:
+    """**候補（森）の確率の差の最大。** 同じ森なら 0（同じ行・同じ歩き方）。
+
+    ターゲットか行の数が食い違えば、同じ森とは言えないので無限大（比べを止めない）。
+    """
+    if set(ours.candidate) != set(theirs.candidate):
+        return math.inf
+    gaps = [_probability_gap(ours.candidate[t], theirs.candidate[t]) for t in ours.candidate]
+    return max(gaps, default=0.0)
+
+
+def _probability_gap(ours: Float32, theirs: Float32) -> float:
+    if ours.shape != theirs.shape:
+        return math.inf
+    return float(np.max(np.abs(ours - theirs), initial=0.0))

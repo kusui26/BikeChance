@@ -1,4 +1,5 @@
-"""学習の窓の調べの比べを、判定と表にする（`docs/261219_PLAN_memory.md` §4.5〜§4.7・§5.4）。
+"""学習の窓の調べの比べを、判定と表にする（`docs/261219_PLAN_memory.md` §4.5〜§4.7・§5.4・
+§15.2・§16.3・§17.2）。
 
 **計算だけ。** 読むのは `analysis/window_study.py`。ここは読んだものを受け取り、判定を
 組み立て、Markdown と JSON にする。数の計算と規則は `analysis/study_compare.py` にある。
@@ -12,8 +13,8 @@ from bikechance_ml.analysis import study_compare as compare
 from bikechance_ml.analysis.study_arms import ARMS, FOLDS, NOISE_ARM, REFERENCE_ARM
 from bikechance_ml.eval.metrics import ReliabilityBin
 
-#: JSON の書式の版。
-FORMAT: Final[int] = 1
+#: JSON の書式の版（2：段 F・G・Q7・A0e の確かめを足した）。
+FORMAT: Final[int] = 2
 #: 判定に使う腕（Q1・Q2）。
 VERDICT_ARMS: Final[tuple[str, ...]] = (
     *compare.STAGE1_ARMS,
@@ -49,6 +50,10 @@ class ArmFacts:
     peak_kib: int | None
     #: 常駐の高水位が最後の値に届いた段（`jobs/memory_trace.py` の印）
     peak_phase: str | None
+    #: 検証の行すべてを歩く秒の見積り（`fit_lightgbm._timing_rows`。段 G の G3）
+    predict_seconds: float | None = None
+    #: 走らせた機械（CPU とコアの数）。**G3 の時間の比は、同じ機械の回どうしだけで見る**
+    machine: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,7 +89,18 @@ def facts_from(
         seconds=_number(measured, "seconds"),
         peak_kib=_whole(measured, "peak_kib"),
         peak_phase=peak_phase(trace),
+        predict_seconds=_number(_optional_mapping(one.get("timing")), "predict_seconds"),
+        machine=machine_text(measured),
     )
+
+
+def machine_text(measured: Mapping[str, object] | None) -> str | None:
+    """機械を 1 行で（CPU の名前とコアの数）。**CPU の名前が無ければ `None`**（段 1 の回）。"""
+    machine = _optional_mapping(None if measured is None else measured.get("machine"))
+    model = None if machine is None else machine.get("cpu_model")
+    if not isinstance(model, str) or not model:
+        return None
+    return f"{model}・{_whole(machine, 'cpus')} コア"
 
 
 def _only_candidate(table_facts: Mapping[str, object]) -> Mapping[str, object]:
@@ -113,8 +129,26 @@ type Results = Mapping[str, Mapping[str, ArmResult]]
 
 
 @dataclass(frozen=True)
+class StageF:
+    """段 F（§16.3）：族の判定（基準は A0、雑音は A0s）と選び、足した単調制約。"""
+
+    verdicts: Mapping[str, compare.Verdict]
+    family: compare.FamilyChoice
+    constraints: compare.ConstraintChoice
+
+
+@dataclass(frozen=True)
+class StageG:
+    """段 G（§17.2）：雑音 noise_G（G1s と G1 の差）、つまみの判定と選び。"""
+
+    noise: Mapping[str, float]
+    verdicts: Mapping[str, compare.KnobVerdict]
+    choice: compare.KnobChoice
+
+
+@dataclass(frozen=True)
 class Study:
-    """比べの全体（§4.6 の段 1〜3 と R0）。"""
+    """比べの全体（§4.6 の段 1〜3 と R0、§16.3 の段 F、§17.2 の段 G、§15.2 の Q7）。"""
 
     results: Results
     noise: Mapping[str, float]
@@ -123,16 +157,21 @@ class Study:
     col_wise: compare.ColWise
     later: tuple[compare.LaterStart, ...]
     r0: compare.ArtifactGap | None
+    rerun: compare.RerunCheck | None = None
+    stage_f: StageF | None = None
+    stage_g: StageG | None = None
+    #: Q7。**段 F の族が決まるまでは `None`**
+    rows: compare.RowsChoice | None = None
 
 
-def study_of(results: Results, r0: compare.ArtifactGap | None) -> Study:
+def study_of(
+    results: Results, r0: compare.ArtifactGap | None, rerun: compare.RerunCheck | None = None
+) -> Study:
     noise = noise_of(results)
     scores = scores_of(results)
-    verdicts = {
-        arm: verdict_of(arm, results)
-        for arm in VERDICT_ARMS
-        if any(arm in by_arm for by_arm in results.values())
-    }
+    verdicts = {arm: verdict_of(arm, results) for arm in VERDICT_ARMS if ran(arm, results)}
+    stage_f = stage_f_of(results, noise, rerun)
+    stage_g = stage_g_of(results)
     return Study(
         results=results,
         noise=noise,
@@ -142,10 +181,118 @@ def study_of(results: Results, r0: compare.ArtifactGap | None) -> Study:
         later=tuple(
             compare.later_start(arm, scores, noise, folds)
             for arm, folds in LATER_STARTS.items()
-            if any(arm in by_arm for by_arm in results.values())
+            if ran(arm, results)
         ),
         r0=r0,
+        rerun=rerun,
+        stage_f=stage_f,
+        stage_g=stage_g,
+        rows=rows_of(results, stage_f.family, noise, stage_g.noise),
     )
+
+
+def ran(arm: str, results: Results) -> bool:
+    """どれかの折りで済んだか。"""
+    return any(arm in by_arm for by_arm in results.values())
+
+
+# ── 段 F（§16.3）────────────────────────────────────────────────
+def stage_f_of(
+    results: Results, noise: Mapping[str, float], rerun: compare.RerunCheck | None
+) -> StageF:
+    """族の判定は段 1 と同じ規則（`verdict_of`）。**A0e の確かめが済むまで、族は選ばない。**"""
+    verdicts = {arm: verdict_of(arm, results) for arm in compare.FAMILY_ARMS if ran(arm, results)}
+    family = compare.choose_family(verdicts)
+    return StageF(
+        verdicts=verdicts,
+        family=family if family.pending else gated_by_rerun(family, rerun),
+        constraints=compare.choose_constraints(scores_of(results), noise),
+    )
+
+
+def gated_by_rerun(
+    family: compare.FamilyChoice, rerun: compare.RerunCheck | None
+) -> compare.FamilyChoice:
+    """**段 1 の A0 を使い回してよいと分かるまで、族を言わない**（§5.6・§16.3）。"""
+    if rerun is None:
+        reason = "F1 の A0e（段 1 の A0 と同じ森かの確かめ）を待つ"
+    elif not rerun.identical:
+        reason = "A0e が段 1 の A0 と違う。基準（A0・A0s・A1）を、いまのコードで走らせ直す"
+    else:
+        return family
+    return compare.FamilyChoice(None, True, family.best_gain, reason)
+
+
+# ── 段 G（§17.2）────────────────────────────────────────────────
+def stage_g_of(results: Results) -> StageG:
+    noise = knob_noise_of(results)
+    verdicts = {
+        arm: knob_verdict_of(arm, results) for arm in compare.KNOB_ARMS if ran(arm, results)
+    }
+    return StageG(noise, verdicts, compare.choose_knobs(verdicts, scores_of(results), noise))
+
+
+def knob_noise_of(results: Results) -> dict[str, float]:
+    """折りごとの noise_G（G1s と G1 の差の大きさ。全体）。"""
+    base, other = compare.KNOB_BASE_ARM, compare.KNOB_NOISE_ARM
+    return {
+        fold: abs(compare.gain(by_arm[other].scores, by_arm[base].scores))
+        for fold, by_arm in results.items()
+        if {base, other} <= set(by_arm)
+    }
+
+
+def knob_verdict_of(arm: str, results: Results) -> compare.KnobVerdict:
+    """主の折りで、つまみの腕を G1 と比べる。"""
+    needed = {arm, compare.KNOB_BASE_ARM, compare.KNOB_NOISE_ARM}
+    checks = tuple(
+        compare.knob_check(
+            fold,
+            arm,
+            {name: one.scores for name, one in results[fold].items()},
+            results[fold][arm].facts.ece_passes,
+            time_ratio(results[fold], arm),
+        )
+        for fold in compare.MAIN_FOLDS
+        if needed <= set(results.get(fold, {}))
+    )
+    return compare.KnobVerdict(arm, checks)
+
+
+def time_ratio(by_arm: Mapping[str, ArmResult], arm: str) -> float | None:
+    """G3 の予測の時間の比（G1 に対して）。**同じ機械で測った回どうしだけ**（違えば `None`）。"""
+    if arm != compare.LEAVES_ARM:
+        return None
+    ours, base = by_arm[arm].facts, by_arm[compare.KNOB_BASE_ARM].facts
+    if ours.machine is None or ours.machine != base.machine:
+        return None
+    return _ratio(ours.predict_seconds, base.predict_seconds)
+
+
+# ── Q7（§15.2）──────────────────────────────────────────────────
+def rows_of(
+    results: Results,
+    family: compare.FamilyChoice,
+    stage1_noise: Mapping[str, float],
+    knob_noise: Mapping[str, float],
+) -> compare.RowsChoice | None:
+    """**段 F の族が決まるまで言わない。** 族が無ければ、段 1 の A1 と A0 を段 1 の雑音で見る。"""
+    if family.pending:
+        return None
+    pair = compare.ROWS_PAIRS[family.arm]
+    noise = stage1_noise if family.arm is None else knob_noise
+    checks = tuple(
+        compare.rows_check(
+            fold,
+            pair,
+            {name: one.scores for name, one in results[fold].items()},
+            noise[fold],
+            results[fold][pair[0]].facts.ece_passes,
+        )
+        for fold in compare.MAIN_FOLDS
+        if set(pair) <= set(results.get(fold, {})) and fold in noise
+    )
+    return compare.RowsChoice(pair, checks)
 
 
 def scores_of(results: Results) -> compare.FoldScores:
@@ -209,6 +356,9 @@ def to_markdown(study: Study, header: Mapping[str, str]) -> str:
         *_q3_section(study),
         *_q4_section(study),
         *_r0_section(study),
+        *_stage_f_section(study),
+        *_stage_g_section(study),
+        *_q7_section(study),
         *_slices_section(study),
         *_quality_section(study),
         *_served_section(study),
@@ -409,8 +559,161 @@ def _forest_row(one: compare.ForestGap) -> str:
     return _row(cells)
 
 
+def _stage_f_section(study: Study) -> list[str]:
+    lines = ["## 6. 段 F：足す列の族（§16.3。基準は段 1 の A0、雑音は A0s）", ""]
+    lines += [f"- **確かめ（A0e）**：{_rerun_text(study.rerun)}", ""]
+    stage = study.stage_f
+    if stage is None or not stage.verdicts:
+        return [*lines, "（FL・LG・FLG がまだ走っていない）", ""]
+    lines += _verdict_table([stage.verdicts[arm] for arm in stage.verdicts])
+    family = stage.family
+    chosen = "まだ選ばない" if family.pending else family.arm or "v4 のまま"
+    lines += ["", f"**結論**：**{chosen}**。{family.reason}", ""]
+    return [*lines, *_constraint_lines(stage.constraints), ""]
+
+
+def _rerun_text(rerun: compare.RerunCheck | None) -> str:
+    if rerun is None:
+        return "F1 の A0e がまだ走っていない（段 1 の A0 を使い回してよいか、まだ言えない）"
+    forests = "・".join(_forest_text(one) for one in rerun.gap.forests) or NONE
+    differing = "・".join(rerun.gap.differing) or "無し"
+    verdict = "同じ。段 1 の A0・A0s・A1 を使い回す" if rerun.identical else "**違う**"
+    return (
+        f"F1 の A0e（いまのコード）と段 1 の A0：森 {forests}、欄の違い {differing}、"
+        f"確率の差の最大 {_float(rerun.probability_gap)} → {verdict}"
+    )
+
+
+def _forest_text(one: compare.ForestGap) -> str:
+    if not one.same_structure:
+        return f"{one.target} は形が違う"
+    gaps = f"閾値 {_float(one.threshold_gap)}・葉 {_float(one.value_gap)}"
+    return f"{one.target} は{'一致' if one.identical else '値が違う'}（差の最大 {gaps}）"
+
+
+def _constraint_lines(choice: compare.ConstraintChoice) -> list[str]:
+    lines = ["| 折り | FLG に対する FLG− の改善 | 雑音の 2 倍 |", "|---|---:|---:|"]
+    lines += [
+        f"| {fold} | {_pct(value)} | {_twice(noise)} |"
+        for fold, (value, noise) in choice.by_fold.items()
+    ]
+    drop = choice.drop
+    text = (
+        "まだ言えない（F1・F2 がそろっていない）"
+        if drop is None
+        else "外す"
+        if drop
+        else "外さない"
+    )
+    return [*lines, "", f"- **足した単調制約**：{text}"]
+
+
+def _stage_g_section(study: Study) -> list[str]:
+    lines = ["## 7. 段 G：森のつまみ（§17.2。基準は G1、雑音は G1s）", ""]
+    stage = study.stage_g
+    if stage is None or not stage.verdicts:
+        return [*lines, "（G2・G3・G4 がまだ走っていない）", ""]
+    lines += [f"- **noise_G**（G1s と G1 の差）：{_noise_text(stage.noise)}"]
+    lines += [f"- **G4 の予算の承認**（CHAL-05）：{_mark(compare.TREES_BUDGET_APPROVED)}", ""]
+    lines += _knob_table(tuple(stage.verdicts.values()))
+    choice = stage.choice
+    chosen = "まだ選ばない" if choice.pending else choice.chosen or NONE
+    return [*lines, "", f"**結論**：**{chosen}**。{choice.reason}", ""]
+
+
+def _knob_table(verdicts: Sequence[compare.KnobVerdict]) -> list[str]:
+    weak = " | ".join(_slice_name(where) for where in compare.WEAK_FLOORS)
+    lines = [
+        f"| 腕 | 折り | G1 に対する改善 | noise_G | しきい値 | 線を越える | {weak} | ECE "
+        "| 時間の比 | 満たす |",
+        "|---|---|---:|---:|---:|:-:|" + "---:|" * len(compare.WEAK_FLOORS) + ":-:|---:|:-:|",
+    ]
+    for verdict in verdicts:
+        lines += [_knob_row(verdict.arm, check) for check in verdict.checks]
+        lines.append(_knob_verdict_row(verdict))
+    return lines
+
+
+def _knob_row(arm: str, check: compare.KnobCheck) -> str:
+    weak = [_weak_value(check.weak, where) for where in compare.WEAK_FLOORS]
+    cells = [arm, check.fold, _pct(check.improvement), _pct(check.noise, sign=False)]
+    cells += [_pct(check.threshold, sign=False), _mark(check.gains_enough), *weak]
+    cells += [_mark(check.ece_passes), _time_cell(check), _mark(check.passes)]
+    return _row(cells)
+
+
+def _weak_value(weak: Mapping[tuple[str, str], float], where: tuple[str, str]) -> str:
+    value = weak.get(where)
+    return NONE if value is None else _pct(value)
+
+
+def _time_cell(check: compare.KnobCheck) -> str:
+    """G3 だけが見る。**比が無ければ「—」**（同じ機械の回が無い・時間が無い）。"""
+    if not check.needs_time:
+        return NONE
+    ratio = NONE if check.time_ratio is None else f"{check.time_ratio:.2f}"
+    return f"{ratio}（上限 {compare.LEAVES_TIME_RATIO:.2f}）"
+
+
+def _knob_verdict_row(verdict: compare.KnobVerdict) -> str:
+    blanks = ["" for _ in range(4 + len(compare.WEAK_FLOORS) + 2)]
+    cells = [f"**{verdict.arm}**", "**判定**", f"平均 {_pct(verdict.mean_improvement)}", *blanks]
+    return _row([*cells[:-1], f"**{verdict.outcome}**"])
+
+
+def _q7_section(study: Study) -> list[str]:
+    lines = ["## 8. Q7：全日の行は、直近 28 日より悪くないか（§15.2）", ""]
+    rows = study.rows
+    if rows is None:
+        return [*lines, "（段 F の族が決まるまで言わない）", "", *_headline(study)]
+    ours, theirs = rows.pair
+    weak = " | ".join(_slice_name(where) for where in compare.WEAK_FLOORS)
+    lines += [
+        f"| 折り | {ours} の {theirs} に対する改善 | −雑音 | {weak} | ECE | 満たす |",
+        "|---|---:|---:|" + "---:|" * len(compare.WEAK_FLOORS) + ":-:|:-:|",
+    ]
+    lines += [_rows_row(check) for check in rows.checks]
+    return [*lines, "", f"**結論**：{_rows_text(rows)}", "", *_headline(study)]
+
+
+def _rows_row(check: compare.RowsCheck) -> str:
+    weak = [_weak_value(check.weak, where) for where in compare.WEAK_FLOORS]
+    cells = [check.fold, _pct(check.improvement), _pct(-check.noise), *weak]
+    return _row([*cells, _mark(check.ece_passes), _mark(check.passes)])
+
+
+def _rows_text(rows: compare.RowsChoice) -> str:
+    if rows.all_days is None:
+        return f"まだ言えない（{'・'.join(rows.pair)} が F1・F2 でそろっていない）"
+    if rows.all_days:
+        return "全日（A1）の行で当てはめる"
+    return "直近 28 日と強い雨の夜（D-49）の行にする（列は段 F で選んだ族。§15.2）"
+
+
+#: まとめの表の腕（段 1 の A0 に対する改善）。
+HEADLINE_ARMS: Final[tuple[str, ...]] = ("A1", *compare.FAMILY_ARMS, compare.KNOB_BASE_ARM)
+
+
+def _headline(study: Study) -> list[str]:
+    """段 1 の A0 に対する改善（資料に載せる数。判定には使わない）。"""
+    chosen = None if study.stage_g is None else study.stage_g.choice.chosen
+    arms = [*HEADLINE_ARMS, *([chosen] if chosen and chosen not in HEADLINE_ARMS else [])]
+    lines = ["### まとめ：段 1 の A0 に対する改善（参考。判定には使わない）", ""]
+    lines += [_row(["折り", *arms]), _row(["---", *("---:" for _ in arms)])]
+    for fold, by_arm in study.results.items():
+        if fold in compare.MAIN_FOLDS and REFERENCE_ARM in by_arm:
+            lines.append(_row([fold, *(_gain_cell(by_arm, arm) for arm in arms)]))
+    return [*lines, ""]
+
+
+def _gain_cell(by_arm: Mapping[str, ArmResult], arm: str) -> str:
+    if arm not in by_arm:
+        return NONE
+    return _pct(compare.gain(by_arm[arm].scores, by_arm[REFERENCE_ARM].scores))
+
+
 def _slices_section(study: Study) -> list[str]:
-    lines = ["## 6. 折りごとの切り口（A0 の Brier と、腕ごとの改善）", ""]
+    lines = ["## 9. 折りごとの切り口（A0 の Brier と、腕ごとの改善）", ""]
     for fold, by_arm in study.results.items():
         if REFERENCE_ARM in by_arm:
             lines += _fold_tables(fold, by_arm)
@@ -464,7 +767,7 @@ def _row(cells: Sequence[str]) -> str:
 
 def _quality_section(study: Study) -> list[str]:
     lines = [
-        "## 7. 確率の質",
+        "## 10. 確率の質",
         "",
         "ECE の合否と最大は本番の決め方（分位 15 区間、水平・バケツ・曜日種別ごと）。"
         "信頼度の差は等幅 10 区間（系統はまとめる）で、合否には使わない。",
@@ -495,7 +798,7 @@ def _quality_row(fold: str, one: ArmResult) -> str:
 
 def _served_section(study: Study) -> list[str]:
     lines = [
-        "## 8. 配る形（門を当てた形の、B3 に対する改善。検証日ぜんぶ）",
+        "## 11. 配る形（門を当てた形の、B3 に対する改善。検証日ぜんぶ）",
         "",
         "| 折り | 腕 | 改善（水平の門） | 森の割合 | 改善（セルの門） | 森の割合 "
         "| 通る水平 | 通るセル |",
@@ -519,10 +822,11 @@ def _served_row(fold: str, one: ArmResult) -> str:
 
 def _weight_section(study: Study) -> list[str]:
     lines = [
-        "## 9. 重さ",
+        "## 12. 重さ",
         "",
-        "| 折り | 腕 | 学習の行 | 検証の行 | 山（GiB） | 山の段 | 時間（分） |",
-        "|---|---|---:|---:|---:|---|---:|",
+        "| 折り | 腕 | 学習の行 | 検証の行 | 山（GiB） | 山の段 | 時間（分） "
+        "| 予測（秒。見積り） |",
+        "|---|---|---:|---:|---:|---|---:|---:|",
     ]
     for fold, by_arm in study.results.items():
         lines += [_weight_row(fold, one) for one in _ordered(by_arm)]
@@ -534,7 +838,8 @@ def _weight_row(fold: str, one: ArmResult) -> str:
     peak = NONE if facts.peak_kib is None else f"{facts.peak_kib / KIB_PER_GIB:.2f}"
     minutes = NONE if facts.seconds is None else f"{facts.seconds / SECONDS_PER_MINUTE:.1f}"
     cells = [fold, one.arm, f"{facts.n_fit:,}", f"{facts.n_eval:,}", peak]
-    return _row([*cells, facts.peak_phase or NONE, minutes])
+    predict = NONE if facts.predict_seconds is None else f"{facts.predict_seconds:.1f}"
+    return _row([*cells, facts.peak_phase or NONE, minutes, predict])
 
 
 def _alignment_section(study: Study) -> list[str]:
@@ -543,7 +848,7 @@ def _alignment_section(study: Study) -> list[str]:
         default=0.0,
     )
     return [
-        "## 10. 揃いの確かめ",
+        "## 13. 揃いの確かめ",
         "",
         "- **検証の行**：どの折りでも、全腕の鍵・答え・重み・台数・雨の列が基準の腕と同じ"
         "（違えば比べる前に止まる）",
@@ -597,6 +902,10 @@ def to_json(study: Study, header: Mapping[str, str]) -> dict[str, object]:
         "col_wise": _col_wise_json(study.col_wise),
         "later_starts": [_later_json(one) for one in study.later],
         "r0": None if study.r0 is None else _r0_json(study.r0),
+        "rerun": None if study.rerun is None else _rerun_json(study.rerun),
+        "stage_f": None if study.stage_f is None else _stage_f_json(study.stage_f),
+        "stage_g": None if study.stage_g is None else _stage_g_json(study.stage_g),
+        "q7": None if study.rows is None else _rows_json(study.rows),
         "folds": {
             fold: {arm: _result_json(one) for arm, one in by_arm.items()}
             for fold, by_arm in study.results.items()
@@ -615,6 +924,10 @@ def rules_json() -> dict[str, object]:
         "col_wise_limit": compare.COL_WISE_LIMIT,
         "col_wise_time_ratio": compare.COL_WISE_TIME_RATIO,
         "b3_tolerance": compare.B3_TOLERANCE,
+        "family_share_of_best": compare.FAMILY_SHARE_OF_BEST,
+        "knob_floors": dict(compare.KNOB_FLOORS),
+        "leaves_time_ratio": compare.LEAVES_TIME_RATIO,
+        "trees_budget_approved": compare.TREES_BUDGET_APPROVED,
     }
 
 
@@ -680,6 +993,89 @@ def _later_json(later: compare.LaterStart) -> dict[str, object]:
     }
 
 
+def _rerun_json(rerun: compare.RerunCheck) -> dict[str, object]:
+    return {
+        "identical": rerun.identical,
+        "probability_gap": rerun.probability_gap,
+        "artifact": _r0_json(rerun.gap),
+    }
+
+
+def _stage_f_json(stage: StageF) -> dict[str, object]:
+    family = stage.family
+    return {
+        "verdicts": {arm: _verdict_json(one) for arm, one in stage.verdicts.items()},
+        "family": {
+            "arm": family.arm,
+            "pending": family.pending,
+            "best_gain": family.best_gain,
+            "reason": family.reason,
+        },
+        "constraints": {
+            "by_fold": {
+                fold: {"gain": value, "noise": noise}
+                for fold, (value, noise) in stage.constraints.by_fold.items()
+            },
+            "drop": stage.constraints.drop,
+        },
+    }
+
+
+def _stage_g_json(stage: StageG) -> dict[str, object]:
+    choice = stage.choice
+    return {
+        "noise": dict(stage.noise),
+        "verdicts": {arm: _knob_verdict_json(one) for arm, one in stage.verdicts.items()},
+        "choice": {
+            "passed": list(choice.passed),
+            "combined": choice.combined,
+            "chosen": choice.chosen,
+            "pending": choice.pending,
+            "reason": choice.reason,
+        },
+    }
+
+
+def _knob_verdict_json(verdict: compare.KnobVerdict) -> dict[str, object]:
+    return {
+        "outcome": verdict.outcome,
+        "approved": verdict.approved,
+        "mean_improvement": verdict.mean_improvement,
+        "checks": [
+            {
+                "fold": one.fold,
+                "improvement": one.improvement,
+                "noise": one.noise,
+                "floor": one.floor,
+                "threshold": one.threshold,
+                "weak": {"/".join(where): value for where, value in one.weak.items()},
+                "ece_passes": one.ece_passes,
+                "time_ratio": one.time_ratio,
+                "passes": one.passes,
+            }
+            for one in verdict.checks
+        ],
+    }
+
+
+def _rows_json(rows: compare.RowsChoice) -> dict[str, object]:
+    return {
+        "pair": list(rows.pair),
+        "all_days": rows.all_days,
+        "checks": [
+            {
+                "fold": one.fold,
+                "improvement": one.improvement,
+                "noise": one.noise,
+                "weak": {"/".join(where): value for where, value in one.weak.items()},
+                "ece_passes": one.ece_passes,
+                "passes": one.passes,
+            }
+            for one in rows.checks
+        ],
+    }
+
+
 def _r0_json(gap: compare.ArtifactGap) -> dict[str, object]:
     return {
         "identical": gap.identical,
@@ -717,6 +1113,8 @@ def _result_json(one: ArmResult) -> dict[str, object]:
             "seconds": facts.seconds,
             "peak_kib": facts.peak_kib,
             "peak_phase": facts.peak_phase,
+            "predict_seconds": facts.predict_seconds,
+            "machine": facts.machine,
         },
     }
 
@@ -784,6 +1182,11 @@ def _mapping(value: object, where: str) -> Mapping[str, object]:
     if not isinstance(value, dict):
         raise ValueError(f"{where} が辞書ではありません")
     return {str(key): one for key, one in value.items()}
+
+
+def _optional_mapping(value: object) -> Mapping[str, object] | None:
+    """辞書なら辞書（キーは文字列）、ほかは `None`。**段 1 の回に無い欄を読む。**"""
+    return {str(key): one for key, one in value.items()} if isinstance(value, dict) else None
 
 
 def _int(value: object, where: str) -> int:

@@ -247,8 +247,11 @@ def test_a_local_run_writes_the_predictions_and_the_memory_trace(
         "seed": 5,
         "col_wise": False,
         "added_monotone": True,
+        "recency_half_life_days": None,
+        "num_leaves": None,
         "thin": None,
     }
+    _check_timing(facts, 2 * len(ARTIFACT.forests["bike"]))
     software = facts["software"]
     assert isinstance(software, dict)
     assert set(software) >= {"python", "lightgbm", "numpy", "pyarrow"}
@@ -257,3 +260,118 @@ def test_a_local_run_writes_the_predictions_and_the_memory_trace(
     assert phases[:4] == ["start", "window", "samples", "climate"]
     assert phases.index("fit_matrix") < phases.index("fitted") < phases.index("scored")
     assert phases[-1] == "done"
+
+
+def _check_timing(facts: dict[str, object], trees: int) -> None:
+    """**予測の時間の見積り**（段 G の G3）：系統ごとの検証の行 × 木 × 1 行 1 木の秒の和。"""
+    found = facts["candidates"]
+    assert isinstance(found, dict)
+    timing = found[CANDIDATE.spec]["timing"]
+    rows, seconds = timing["eval_rows"], timing["row_tree_seconds"]
+    assert sum(rows.values()) == ROWS_PER_DAY
+    assert set(seconds) == {name for name, count in rows.items() if count > 0}
+    assert timing["trees"] == trees
+    expected = sum(rows[name] * trees * value for name, value in seconds.items())
+    assert timing["predict_seconds"] == pytest.approx(expected)
+    assert timing["predict_seconds"] > 0
+
+
+def test_without_validation_rows_there_is_no_predict_time() -> None:
+    """**検証の行を持たない結果**（`--predictions` の無い回）では、時間を見積もらない。"""
+    fitted = _fitted(1.0, 1.0, 1.0)
+    assert fitted.validation is None
+    assert fit.eval_rows_by_system(None) == {}
+    timing = fit._timing_rows(fitted, CANDIDATE)
+    assert timing["predict_seconds"] is None
+
+
+# ── 段 G のつまみ（§17.2）────────────────────────────────────
+@pytest.mark.parametrize("flag", [["--recency-half-life", "28"], ["--num-leaves", "255"]])
+@pytest.mark.parametrize("placing", [["--upload"], ["--upload", "--register", "--card", "c.md"]])
+def test_the_knobs_are_refused_when_placing(
+    flag: list[str], placing: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**つまみも森の作りを変える旗。** 置く回では当てはめる前に止める（§5.3 の決まり）。"""
+    assert fit.run(_argv(Path("/tmp/x"), *flag, *placing)) == 2
+    assert "測るだけの回" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--recency-half-life", "0"],
+        ["--recency-half-life", "-28"],
+        ["--recency-half-life", "nan"],
+        ["--num-leaves", "1"],
+        ["--num-leaves", "0"],
+    ],
+)
+def test_a_wrong_knob_is_refused_before_reading(
+    flags: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**重みが 0・無限大・NaN になる半減期と、LightGBM が受けない葉の数**は、読む前に止める。"""
+    assert fit.run(_argv(Path("/tmp/x"), *flags)) == 2
+    assert "指定が違います" in capsys.readouterr().err
+
+
+def test_the_knobs_reach_the_request() -> None:
+    request = fit.request_of(
+        fit._arguments(_argv(Path("/tmp/x"), "--recency-half-life", "28", "--num-leaves", "255"))
+    )
+    tuning = request.tuning
+    assert (tuning.recency_half_life_days, tuning.num_leaves) == (28.0, 255)
+    assert not tuning.is_default
+    assert tuning.describe() == "新しさの重み（半減期 28 日）・葉 255"
+
+
+def test_the_leaves_reach_lightgbm_and_the_artifact() -> None:
+    """**葉の数はパラメータ**（当てはめと成果物に入る）。新しさの重みは入らない（重みを変えるだけ）。"""
+    tuning = fit.Tuning(num_leaves=255, recency_half_life_days=28.0)
+    assert tuning.overrides() == {"num_leaves": 255}
+    params = fit.params_for(CANDIDATE, TARGETS[0], tuning)
+    assert params["num_leaves"] == 255
+    booster = fit.train_one(_dataset(), TARGETS[0], Candidate(3, 0.3), tuning)
+    assert booster.params["num_leaves"] == 255
+    tuned = replace(_fitted(1.0, 1.0, 1.0), tuning=tuning)
+    assert fit.choose(tuned, CANDIDATE, VERSION).artifact.params["num_leaves"] == 255
+    assert "num_leaves" not in fit.Tuning().overrides()
+
+
+def _ages(
+    samples: Samples, rows: fit.TrainRows, split: DaySplit
+) -> np.ndarray[tuple[int], np.dtype[np.int64]]:
+    """学習の行ごとの、学習の最終日からの日数。"""
+    last = max(split.fit).toordinal()
+    return np.asarray(last - samples.day[rows.mask].astype(np.int64), dtype=np.int64)
+
+
+def test_the_recency_weights_follow_the_age_of_the_day(tmp_path: Path) -> None:
+    """**新しさの重み**：a 日前の行に min(1, 2^(−(a − 7) / h)) を掛ける。最後の 7 日は 1。
+
+    **並びは学習の行**（重みの行と、行列・ラベルの行がずれない）。行は減らさない。
+    """
+    opened, samples, split = _prepared(tmp_path)
+    rows = fit.train_rows(opened, samples, split, None, 2.0)
+    assert np.array_equal(rows.mask, mask_of(samples, split.fit))
+    assert rows.scale is not None and len(rows.scale) == rows.count
+    ages = _ages(samples, rows, split)
+    expected = np.minimum(1.0, np.exp2(-(ages - 7) / 2.0))
+    assert np.array_equal(rows.scale, expected)
+    assert bool(np.all(rows.scale[ages <= 7] == 1.0))
+    assert rows.scale[ages == 12][0] == pytest.approx(2.0 ** (-2.5))
+    dataset = fit.dataset_for(matrix_of(opened, split.fit), samples, rows, TARGETS[0])
+    weight = samples.weight[rows.mask].astype(np.float64) * expected
+    assert np.array_equal(np.asarray(dataset.get_weight()), weight)
+
+
+def test_the_recency_weights_multiply_the_uniform_thinning(tmp_path: Path) -> None:
+    """**薄めた後の行に掛ける**（`u` の n/k 倍と掛け合わせる）。"""
+    opened, samples, split = _prepared(tmp_path)
+    spec = _spec("u", 7 * ROWS_PER_DAY + 66)
+    thinned = fit.train_rows(opened, samples, split, spec)
+    both = fit.train_rows(opened, samples, split, spec, 2.0)
+    assert np.array_equal(both.mask, thinned.mask)
+    assert thinned.scale is not None and both.scale is not None
+    ages = _ages(samples, both, split)
+    expected = thinned.scale * np.minimum(1.0, np.exp2(-(ages - 7) / 2.0))
+    assert np.array_equal(both.scale, expected)

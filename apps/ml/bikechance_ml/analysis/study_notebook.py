@@ -8,7 +8,10 @@ SHA・Drive の場所は、作るときに引数で渡す。**計算はすべて
 import json
 import re
 import shlex
+from collections.abc import Sequence
 from typing import Final
+
+from bikechance_ml.analysis.study_arms import PLACING_FOLD, STAGES, Run
 
 #: nbformat の版。
 NBFORMAT: Final[int] = 4
@@ -32,23 +35,70 @@ class NotebookError(ValueError):
     """ノートを作れない指定。"""
 
 
-def notebook(sha: str, repo: str, drive_dir: str, stage: str) -> dict[str, object]:
-    """5 つのセルのノート（付録 B）。**`stage` は段の番号か、`--only` に渡す回の並び。**"""
+#: 置く回の書き出し先（Drive の調べの場所の下）。段の回（`runs`）とは分ける。
+PLACING_DIR: Final[str] = "placing"
+
+
+def notebook(
+    sha: str, repo: str, drive_dir: str, stage: str, fold: str | None = None
+) -> dict[str, object]:
+    """5 つのセルのノート（付録 B）。**`stage` は段の名前か、`--only` に渡す回の並び。**
+
+    `fold` は段の回を 1 つの折りに絞る（段 F・G を 2 つのセッションに分ける。§5.6）。
+    """
     refuse_unpinned(sha)
-    settings = {"SHA": sha, "REPO": repo, "DRIVE": f"{DRIVE_ROOT}/{drive_dir.strip('/')}"}
+    if fold is not None and stage not in STAGES:
+        raise NotebookError(f"折りで絞れるのは段の名前だけです: {stage!r}")
     cells = [
-        _markdown(_intro(sha, stage)),
-        _code(_settings_cell(settings)),
-        _code(_install_cell()),
-        _code(_data_cell()),
-        _code(_run_cell(stage)),
+        _markdown(_intro(sha, stage, fold)),
+        *_setup_cells(repo, drive_dir, sha),
+        _code(_run_cell(_chosen_argv(stage, fold), "runs")),
         _code(_compare_cell()),
     ]
+    suffix = "" if fold is None else f"-{fold}"
+    return _document(f"window-study-stage-{stage}{suffix}", cells)
+
+
+def placing_notebook(sha: str, repo: str, drive_dir: str, runs: Sequence[Run]) -> dict[str, object]:
+    """置く回のノート（付録 B・§18.1）。**4 のセルで置く回を当てはめ、5 のセルは書いたファイルを
+    読み直して SHA-256 を出す。** 回は書いた順に走らせる（最初が置く森、ほかは同じ検証の行で
+    測る比べで、置かない）。
+
+    登録の本文（`--registration`）と、いまの森を同じ検証の行で測ること（D-51）は E3 で足す。
+    """
+    refuse_unpinned(sha)
+    refuse_unplaceable(runs)
+    labels = ",".join(one.label for one in runs)
+    cells = [
+        _markdown(_placing_intro(sha, runs)),
+        *_setup_cells(repo, drive_dir, sha),
+        _code(_run_cell(f"--only {shlex.quote(labels)}", PLACING_DIR)),
+        _code(_verify_cell(labels, runs[0])),
+    ]
+    return _document(f"window-study-placing-{runs[0].arm.name}", cells)
+
+
+def refuse_unplaceable(runs: Sequence[Run]) -> None:
+    """**置く回の窓（P）の回だけ**、1 つ以上。"""
+    if not runs:
+        raise NotebookError("置く回を 1 つ以上並べます（P/G1 のように）")
+    others = [one.label for one in runs if one.fold.name != PLACING_FOLD]
+    if others:
+        raise NotebookError(f"置く回のノートに、置く回の窓（{PLACING_FOLD}）でない回: {others}")
+
+
+def _setup_cells(repo: str, drive_dir: str, sha: str) -> list[dict[str, object]]:
+    """1〜3 のセル（設定と Drive・固定した SHA の clone・RAM と入力の写し）。"""
+    settings = {"SHA": sha, "REPO": repo, "DRIVE": f"{DRIVE_ROOT}/{drive_dir.strip('/')}"}
+    return [_code(_settings_cell(settings)), _code(_install_cell()), _code(_data_cell())]
+
+
+def _document(name: str, cells: Sequence[dict[str, object]]) -> dict[str, object]:
     return {
         "nbformat": NBFORMAT,
         "nbformat_minor": NBFORMAT_MINOR,
-        "metadata": {"colab": {"name": f"window-study-stage-{stage}"}},
-        "cells": cells,
+        "metadata": {"colab": {"name": name}},
+        "cells": list(cells),
     }
 
 
@@ -61,15 +111,35 @@ def to_text(document: dict[str, object]) -> str:
     return json.dumps(document, ensure_ascii=False, indent=1) + "\n"
 
 
-def _intro(sha: str, stage: str) -> str:
+def _intro(sha: str, stage: str, fold: str | None) -> str:
+    chosen = stage if fold is None else f"{stage}（{fold} だけ）"
     return "\n".join(
         [
             "# 学習の窓の調べ（`docs/261219_PLAN_memory.md`）",
             "",
             f"- コードは **{sha[:12]}** に固定してある。計算はリポジトリのモジュールにある",
-            f"- 走らせる回：**{stage}**。済んだ回は飛ばす（`done.json`）ので、止まっても"
+            f"- 走らせる回：**{chosen}**。済んだ回は飛ばす（`done.json`）ので、止まっても"
             "「すべて実行」をもう一度押せば続きから走る",
             "- **秘密は置かない。** 読むのは Drive の写しと公開リポジトリだけ",
+            f"- 実行環境は **高 RAM**（{MIN_RAM_GIB} GiB 以上）。足りなければ 3 つ目のセルで止まる",
+        ]
+    )
+
+
+def _placing_intro(sha: str, runs: Sequence[Run]) -> str:
+    first, *others = runs
+    compared = "・".join(one.label for one in others) or "無し"
+    return "\n".join(
+        [
+            "# 入賞の森を置く回（`docs/261219_PLAN_memory.md` §18.1）",
+            "",
+            f"- コードは **{sha[:12]}** に固定してある。計算はリポジトリのモジュールにある",
+            f"- 置く森：**{first.label}**（{first.arm.description}）。"
+            f"同じ検証の行で測る比べ（置かない）：{compared}",
+            f"- 書き出し：`$DRIVE/{PLACING_DIR}/`（成果物・門の表・モデルカード・報告書・検証の行の"
+            "予測）。済んだ回は飛ばす（`done.json`）",
+            "- **秘密は置かない。** Storage にも登録簿にも書かない。置いて登録するのは手元の Mac",
+            "- 最後のセルは、Drive に写したファイルを読み直して SHA-256 を出す（手元で照らす）",
             f"- 実行環境は **高 RAM**（{MIN_RAM_GIB} GiB 以上）。足りなければ 3 つ目のセルで止まる",
         ]
     )
@@ -124,15 +194,36 @@ def _data_cell() -> str:
     )
 
 
-def _run_cell(stage: str) -> str:
-    chosen = f"--stage {shlex.quote(stage)}" if stage.isdigit() else f"--only {shlex.quote(stage)}"
+def _chosen_argv(stage: str, fold: str | None) -> str:
+    """段の名前なら `--stage`（と `--fold`）、ほかは `--only` に渡す回の並び。"""
+    if stage not in STAGES:
+        return f"--only {shlex.quote(stage)}"
+    return f"--stage {shlex.quote(stage)}" + ("" if fold is None else f" --fold {fold}")
+
+
+def _run_cell(chosen: str, out_dir: str) -> str:
     return "\n".join(
         [
             "%%bash",
             "set -euo pipefail",
             f"cd {CLONE_DIR}/apps/ml",
             f"{MODULE}.window_study run {chosen} \\",
-            f'  --local {DATA_DIR} --out "$DRIVE/runs" --scratch {SCRATCH_DIR} --threads {THREADS}',
+            f'  --local {DATA_DIR} --out "$DRIVE/{out_dir}" --scratch {SCRATCH_DIR} '
+            f"--threads {THREADS}",
+        ]
+    )
+
+
+def _verify_cell(labels: str, first: Run) -> str:
+    report = f'"$DRIVE/{PLACING_DIR}/{first.fold.name}/{first.arm.name}/report.md"'
+    return "\n".join(
+        [
+            "%%bash",
+            "set -euo pipefail",
+            f"cd {CLONE_DIR}/apps/ml",
+            f'{MODULE}.window_study verify --runs "$DRIVE/{PLACING_DIR}" '
+            f"--only {shlex.quote(labels)}",
+            f"head -n 60 {report}",
         ]
     )
 

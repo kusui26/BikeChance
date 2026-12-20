@@ -86,7 +86,7 @@ def test_a_fold_with_only_the_reference_arm_keeps_its_tables_well_formed() -> No
     """**腕が基準だけの折り（R）でも、表の見出しと区切りの列の数が揃う**（GitHub で表になる）。"""
     results = {**_results(), "R": {"A0": _result("R", "A0", 0.1)}}
     text = report.to_markdown(report.study_of(results, None), {})
-    section = text.split("## 6.")[1].split("## 7.")[0]
+    section = text.split("## 9.")[1].split("## 10.")[0]
     tables = [block.splitlines() for block in section.split("\n\n") if block.startswith("|")]
     assert len(tables) == 3 * len(report.SLICE_GROUPINGS)
     for header, rule, *_ in tables:
@@ -113,7 +113,8 @@ def test_the_study_reads_all_questions() -> None:
     (a3,) = study.later
     assert a3.arm == "A3" and not a3.adopted
     text = report.to_markdown(study, {"コード": "abc"})
-    for heading in ("## 1. Q1", "## 2. Q2", "## 3. Q3", "## 4. Q4", "## 5. R0", "## 9. 重さ"):
+    headings = ("## 1. Q1", "## 2. Q2", "## 3. Q3", "## 4. Q4", "## 5. R0", "## 6. 段 F")
+    for heading in (*headings, "## 7. 段 G", "## 8. Q7", "## 12. 重さ", "## 13. 揃い"):
         assert heading in text
     assert "**結論**：一致" in text
     json.dumps(report.to_json(study, {"コード": "abc"}), ensure_ascii=False)

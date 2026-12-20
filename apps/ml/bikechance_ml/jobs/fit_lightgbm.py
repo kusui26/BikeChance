@@ -161,6 +161,9 @@ MAX_DISAGREEMENT: Final[float] = 1e-9
 #: 照合に足す「実データが踏まない枝」の行数（全欠損・全 0・未知のカテゴリを各この数）。
 STRESS_ROWS: Final[int] = 2_000
 
+#: 葉の数の下限（LightGBM が受け付ける最小。`--num-leaves`）。
+MIN_LEAVES: Final[int] = 2
+
 #: 未知のカテゴリとして渡す値。**語彙のどれよりも大きい**（ビット集合の外に落ちる）。
 UNSEEN_CATEGORY: Final[float] = 9.0e4
 
@@ -218,25 +221,44 @@ class Tuning:
     thin: thinning.ThinSpec | None = None
     #: 版で足す列の単調制約を入れるか（`matrix.ADDED_MONOTONE_COLUMNS`）。**外すのは段 F の FLG−**
     added_monotone: bool = True
+    #: 新しさの重みの半減期（日。段 G の G2）。**行の重みに掛けるだけ**で、行は減らさない
+    #: （`recency_scales`）。`None` なら掛けない
+    recency_half_life_days: float | None = None
+    #: 葉の数（段 G の G3）。`None` なら `PARAMS` のまま
+    num_leaves: int | None = None
 
     @property
     def is_default(self) -> bool:
-        return self.seed is None and not self.col_wise and self.thin is None and self.added_monotone
+        return (
+            self.seed is None
+            and not self.col_wise
+            and self.thin is None
+            and self.added_monotone
+            and self.recency_half_life_days is None
+            and self.num_leaves is None
+        )
 
     def overrides(self) -> dict[str, object]:
-        """`PARAMS` に重ねる値。**薄め方はパラメータではない**（行を選ぶだけ）ので入らない。"""
+        """`PARAMS` に重ねる値。**薄め方と新しさの重みはパラメータではない**（行と重みを変える
+        だけ）ので入らない。"""
         seed: dict[str, object] = {} if self.seed is None else {"seed": self.seed}
         wise: dict[str, object] = (
             {"force_row_wise": False, "force_col_wise": True} if self.col_wise else {}
         )
-        return {**seed, **wise}
+        leaves: dict[str, object] = (
+            {} if self.num_leaves is None else {"num_leaves": self.num_leaves}
+        )
+        return {**seed, **wise, **leaves}
 
     def describe(self) -> str:
+        half = self.recency_half_life_days
         parts = [
             *([f"種 {self.seed}"] if self.seed is not None else []),
             *(["force_col_wise"] if self.col_wise else []),
             *([self.thin.describe()] if self.thin is not None else []),
             *(["足した列の単調制約なし"] if not self.added_monotone else []),
+            *([f"新しさの重み（半減期 {half:g} 日）"] if half is not None else []),
+            *([f"葉 {self.num_leaves}"] if self.num_leaves is not None else []),
         ]
         return "・".join(parts) if parts else "既定"
 
@@ -360,7 +382,23 @@ def tuning_of(options: argparse.Namespace) -> Tuning:
         col_wise=options.col_wise,
         thin=thin,
         added_monotone=not options.no_added_monotone,
+        recency_half_life_days=positive_or_none(options.recency_half_life, "--recency-half-life"),
+        num_leaves=leaves_or_none(options.num_leaves),
     )
+
+
+def positive_or_none(value: float | None, flag: str) -> float | None:
+    """正の数か、渡されなければ `None`。**0 以下は止める**（重みが 0 や無限大になる）。"""
+    if value is not None and not value > 0:
+        raise OptionError(f"{flag} は正の数です: {value}")
+    return value
+
+
+def leaves_or_none(value: int | None) -> int | None:
+    """葉の数。**2 以上**（LightGBM の下限）。渡されなければ `None`。"""
+    if value is not None and value < MIN_LEAVES:
+        raise OptionError(f"--num-leaves は {MIN_LEAVES} 以上です: {value}")
+    return value
 
 
 def refuse_tuning_when_placing(options: argparse.Namespace, tuning: Tuning) -> None:
@@ -370,8 +408,8 @@ def refuse_tuning_when_placing(options: argparse.Namespace, tuning: Tuning) -> N
     """
     if not tuning.is_default and (options.upload or options.register):
         raise OptionError(
-            "--seed・--col-wise・--thin・--no-added-monotone は測るだけの回で使います"
-            f"（--upload・--register と一緒に使わない）: {tuning.describe()}"
+            "--seed・--col-wise・--thin・--no-added-monotone・--recency-half-life・--num-leaves は"
+            f"測るだけの回で使います（--upload・--register と一緒に使わない）: {tuning.describe()}"
         )
 
 
@@ -517,7 +555,8 @@ class TrainRows:
     mask: Bools
     #: 日 → その日の行の上の真偽。**薄めた日だけ**（載っていない日は全部使う）
     keep: Mapping[date, Bools] = field(default_factory=dict)
-    #: 残した行の重みに掛ける数（**`u` で薄めたときだけ**。並びは `mask` で選んだ行）
+    #: 重みに掛ける数（**`u` で薄めたときと、新しさの重み（G2）のときだけ**。並びは `mask` で
+    #: 選んだ行）
     scale: Float64 | None = None
     plan: thinning.ThinPlan | None = None
 
@@ -527,6 +566,24 @@ class TrainRows:
 
 
 def train_rows(
+    window: Window,
+    samples: Samples,
+    split: DaySplit,
+    spec: thinning.ThinSpec | None,
+    recency_half_life_days: float | None = None,
+) -> TrainRows:
+    """学習の行と重みの倍率。**何も指定しなければ `mask_of(samples, split.fit)` そのもの。**
+
+    新しさの重み（G2）は、薄めた後の行に掛ける（薄めの `u` の倍率とも掛け合わせる）。
+    """
+    rows = thinned_rows(window, samples, split, spec)
+    if recency_half_life_days is None:
+        return rows
+    factors = recency_scales(window, split.fit, rows.keep, recency_half_life_days)
+    return replace(rows, scale=factors if rows.scale is None else rows.scale * factors)
+
+
+def thinned_rows(
     window: Window, samples: Samples, split: DaySplit, spec: thinning.ThinSpec | None
 ) -> TrainRows:
     """学習の行を決める。**薄めなければ `mask_of(samples, split.fit)` そのもの。**
@@ -563,6 +620,27 @@ def row_scales(window: Window, made: thinning.ThinPlan, keep: Mapping[date, Bool
     return np.asarray(np.concatenate(pieces), dtype=np.float64)
 
 
+def recency_scales(
+    window: Window, fit_days: Sequence[date], keep: Mapping[date, Bools], half_life_days: float
+) -> Float64:
+    """新しさの重み（段 G の G2。`docs/261219_PLAN_memory.md` §17.2）。**並びは学習の行。**
+
+    学習の最終日から a 日前の日の行に min(1, 2^(−(a − 7) / h)) を掛ける。最後の 7 日は 1 で、
+    そこから半減期 h で減る（段 2 の `e` と同じ形。`thinning.recent_rate`）。行は減らさない。
+    """
+    last = max(fit_days)
+    chosen = frozenset(fit_days)
+    pieces = [
+        np.full(
+            int(keep[day].sum()) if day in keep else window.rows[day],
+            thinning.recent_rate((last - day).days, 1.0, half_life_days),
+        )
+        for day in window.days
+        if day in chosen
+    ]
+    return np.asarray(np.concatenate(pieces), dtype=np.float64)
+
+
 def dataset_for(
     built: matrix.Matrix, samples: Samples, rows: TrainRows, target: Target
 ) -> lgb.Dataset:
@@ -580,8 +658,8 @@ def dataset_for(
     LightGBM は行列への参照を手放す。呼ぶ側が行列を持ち続けなければ（`fit_candidates`）、
     学習の行列（1 行 274 B）が当てはめの最中に残らない。
 
-    **`u` で薄めた行は重みを n/k 倍する**（`models/thinning.py`）。薄めなければ、いまの作りと
-    同じ値を渡す。
+    **`u` で薄めた行は重みを n/k 倍する**（`models/thinning.py`）。新しさの重み（G2）も同じ所で
+    掛ける（`recency_scales`）。どちらも無ければ、いまの作りと同じ値を渡す。
     """
     weight = samples.weight[rows.mask].astype(np.float64)
     return lgb.Dataset(
@@ -944,7 +1022,7 @@ def fit_and_score(
     built = matrix_of(window, split.evaluate, added=_added(profiles, others_in.values()))
     memory_trace.mark("validation_matrix")
     mine = matrix.select(built, matrix.columns_for(chosen_set.name))
-    rows = train_rows(window, samples, split, tuning.thin)
+    rows = train_rows(window, samples, split, tuning.thin, tuning.recency_half_life_days)
     blocks = verification_blocks(mine.values)
     grown = fit_candidates(
         window, samples, split, wanted, blocks, rows, tuning, _added(profiles, ())
@@ -1372,6 +1450,15 @@ def _add_study(parser: argparse.ArgumentParser) -> None:
         help=f"版で足す列（fl_exp_*）の単調制約を外す（段 F の FLG−）{only}",
     )
     parser.add_argument(
+        "--recency-half-life",
+        type=float,
+        default=None,
+        help=f"学習の行の重みに新しさの重み min(1, 2^(−(a−7)/h)) を掛ける（日。段 G の G2）{only}",
+    )
+    parser.add_argument(
+        "--num-leaves", type=int, default=None, help=f"葉の数を変える（段 G の G3）{only}"
+    )
+    parser.add_argument(
         "--predictions",
         default=None,
         help="検証の行の予測を Parquet に書く（{version} は版の名前に置き換わる。森は変えない）",
@@ -1694,6 +1781,8 @@ def _tuning_rows(tuning: Tuning) -> dict[str, object]:
         "seed": PARAMS["seed"] if tuning.seed is None else tuning.seed,
         "col_wise": tuning.col_wise,
         "added_monotone": tuning.added_monotone,
+        "recency_half_life_days": tuning.recency_half_life_days,
+        "num_leaves": tuning.num_leaves,
         "thin": None
         if thin is None
         else {
@@ -1714,7 +1803,35 @@ def _summary_rows(fitted: Fitted, summary: Summary) -> dict[str, object]:
         "horizons": _counts(judged, gates.HORIZON_GATE),
         "cells": _counts(judged, gates.CELL_GATE),
         "brier_weighted": _to_brier_rows(fitted.outcome, summary.candidate.name),
+        "timing": _timing_rows(fitted, summary.candidate),
     }
+
+
+def _timing_rows(fitted: Fitted, candidate: Candidate) -> dict[str, object]:
+    """予測の時間（段 G の G3。§17.2）。**検証の行すべてを歩く秒**を、1 行 1 木の秒 × 行 × 木で
+    見積もる（系統ごとに足す。`row_tree_seconds` は当てはめた機械で測った値）。
+    """
+    facts = fitted.fits[candidate].facts
+    trees = sum(facts.trees.values())
+    rows = eval_rows_by_system(fitted.validation)
+    seconds = sum(
+        rows.get(name, 0) * trees * value for name, value in facts.row_tree_seconds.items()
+    )
+    return {
+        "row_tree_seconds": dict(facts.row_tree_seconds),
+        "trees": trees,
+        "eval_rows": rows,
+        "predict_seconds": seconds if rows else None,
+    }
+
+
+def eval_rows_by_system(validation: Validation | None) -> dict[str, int]:
+    """検証の行の数（系統ごと）。**検証の行を持たなければ空。**"""
+    if validation is None:
+        return {}
+    evaluated = validation.evaluated
+    counts = np.bincount(evaluated.system, minlength=len(evaluated.systems))
+    return {name: int(counts[index]) for index, name in enumerate(evaluated.systems)}
 
 
 def software_versions() -> dict[str, str]:

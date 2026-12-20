@@ -18,9 +18,17 @@ import pytest
 from bikechance_ml.analysis import study_compare as compare
 from bikechance_ml.analysis import study_notebook
 from bikechance_ml.analysis import window_study as study
-from bikechance_ml.analysis.study_arms import Run, paths_of, required_paths, run_of
+from bikechance_ml.analysis.study_arms import (
+    REQUIRED_OUTPUTS,
+    Run,
+    paths_of,
+    required_paths,
+    run_of,
+)
 from bikechance_ml.eval import prediction_table
 from bikechance_ml.jobs import measure_fit, memory_trace
+from bikechance_ml.models.artifact import to_bytes
+from tests.test_model_artifact import ARTIFACT
 from tests.test_study_compare import (
     CANDIDATE,
     ROLES,
@@ -58,7 +66,7 @@ class FakeFit:
     """当てはめの代役。**本物と同じ場所に**、書くはずの物と段ごとの常駐を書く。"""
 
     exit_code: int = 0
-    outputs: Sequence[str] = study.REQUIRED_OUTPUTS
+    outputs: Sequence[str] = REQUIRED_OUTPUTS
     seen: list[Mapping[str, str]] = field(default_factory=list)
 
     def __call__(
@@ -97,7 +105,7 @@ def test_a_finished_run_is_copied_and_marked_last(
     final = paths_of(settings.out, RUN)
     done = json.loads(final.done.read_text(encoding="utf-8"))
     files = done["files"]
-    assert set(files) >= {*study.REQUIRED_OUTPUTS, "stderr.log", "memory.jsonl", "measure.json"}
+    assert set(files) >= {*REQUIRED_OUTPUTS, "stderr.log", "memory.jsonl", "measure.json"}
     assert (final.root / "report.md").read_bytes() == b"report.md"
     assert final.log.read_bytes() == b"child says hello\n"
     measured = json.loads(final.measure.read_text(encoding="utf-8"))
@@ -366,7 +374,7 @@ def test_compare_from_the_entry(tmp_path: Path) -> None:
         in text
     )
     assert "日を増やすと良くなる（満たす腕：A1）" in text
-    assert "## 6. 折りごとの切り口" in text
+    assert "## 9. 折りごとの切り口" in text
 
 
 def test_compare_refuses_misaligned_arms(tmp_path: Path) -> None:
@@ -379,3 +387,142 @@ def test_compare_refuses_misaligned_arms(tmp_path: Path) -> None:
     pq.write_table(table.slice(1), other)
     with pytest.raises(compare.MisalignedArmsError):
         study.run(["compare", "--runs", str(runs), "--out", str(tmp_path / "s")])
+
+
+# ── 段 F・G（§5.6）─────────────────────────────────────────────
+def test_stage_fg_can_be_split_into_two_sessions(capsys: pytest.CaptureFixture[str]) -> None:
+    """**`--stage FG --fold F1`** は F1 の 10 回だけ（確かめの A0e を含む）。"""
+    options = study._arguments(["plan", "--stage", "FG", "--fold", "F1", "--local", "d"])
+    chosen = study.selected(options)
+    assert [one.label for one in chosen][:2] == ["F1/A0e", "F1/FL"]
+    assert {one.fold.name for one in chosen} == {"F1"} and len(chosen) == 10
+    whole = study.selected(study._arguments(["plan", "--stage", "FG", "--local", "d"]))
+    assert len(whole) == 19
+
+
+def test_a_fold_needs_a_stage(capsys: pytest.CaptureFixture[str]) -> None:
+    """**`--fold` は `--stage` と一緒に**（`--only` は回をじかに並べる）。"""
+    with pytest.raises(SystemExit):
+        study._arguments(["plan", "--only", "F1/A0", "--fold", "F1", "--local", "d"])
+    assert "--fold は --stage と一緒に" in capsys.readouterr().err
+
+
+def test_the_labels_keep_their_order_once() -> None:
+    assert study.labels_of(" P/G1, P/FLG ,,P/G1") == ("P/G1", "P/FLG")
+
+
+def _write_artifact(runs: Path, label: str, artifact: bytes) -> None:
+    paths_of(runs, run_of(label)).artifact.write_bytes(artifact)
+
+
+def test_the_rerun_is_checked_from_the_entry(tmp_path: Path) -> None:
+    """**A0e と段 1 の A0 の森と確率を突き合わせ**、比べの頭に出す（§5.6）。"""
+    runs = tmp_path / "runs"
+    same = to_bytes(ARTIFACT)
+    for label in ("F1/A0", "F1/A0s", "F1/A0e"):
+        _write_run(runs, label, 0.2 if label != "F1/A0s" else 0.2001)
+        _write_artifact(runs, label, same)
+    check = study.load_rerun(runs)
+    assert check is not None and check.identical
+    out = tmp_path / "summary"
+    assert study.run(["compare", "--runs", str(runs), "--out", str(out)]) == 0
+    found = json.loads((out / study.SUMMARY_JSON).read_text(encoding="utf-8"))
+    assert found["rerun"]["identical"] is True
+    _write_run(runs, "F1/A0e", 0.21)
+    moved = study.load_rerun(runs)
+    assert moved is not None and moved.probability_gap > 0 and not moved.identical
+
+
+def test_no_rerun_without_both_runs(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    _write_run(runs, "F1/A0", 0.2)
+    assert study.load_rerun(runs) is None
+
+
+# ── 写した成果物の確かめ ──────────────────────────────────────
+PLACED: Run = run_of("P/G1")
+
+
+def test_verify_reads_the_copies_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**Drive に写したファイルを読み直し、`done.json` の SHA-256 と照らす。** 置く回は門の表と
+    カードも要る（無ければ落ちた回）。
+    """
+    settings = _settings(tmp_path)
+    _inputs(settings.local, PLACED)
+    outputs = (*REQUIRED_OUTPUTS, "gates.json.gz", "card.md")
+    monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit(outputs=outputs))
+    assert study.run_one(PLACED, settings, MACHINE).startswith("済み")
+    argv = ["verify", "--runs", str(settings.out), "--only", "P/G1"]
+    assert study.run(argv) == 0
+    shown = capsys.readouterr().out
+    assert "P/G1\tgates.json.gz\t" in shown and "\t一致" in shown
+    (paths_of(settings.out, PLACED).root / "card.md").write_bytes(b"changed")
+    assert study.run(argv) == 1
+    assert "card.md" in capsys.readouterr().out.split("**違う**")[0].splitlines()[-1]
+
+
+def test_verify_fails_without_the_gates_or_a_finished_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(tmp_path)
+    _inputs(settings.local, PLACED)
+    monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit())
+    assert study.run_one(PLACED, settings, MACHINE).startswith("落ちた（終了コード 0")
+    failed = json.loads(paths_of(settings.out, PLACED).failed.read_text(encoding="utf-8"))
+    assert "gates.json.gz" in failed["reason"]
+    assert study.run(["verify", "--runs", str(settings.out), "--only", "P/G1"]) == 1
+
+
+# ── ノート（段 F・G と置く回）───────────────────────────────
+SHA = "a" * 40
+REPO = "https://example.invalid/r.git"
+
+
+def test_a_stage_notebook_can_be_for_one_fold() -> None:
+    text = study_notebook.to_text(study_notebook.notebook(SHA, REPO, "x", "FG", "F2"))
+    assert "--stage FG --fold F2" in text
+    assert "window-study-stage-FG-F2" in text
+    with pytest.raises(study_notebook.NotebookError, match="段の名前"):
+        study_notebook.notebook(SHA, REPO, "x", "F1/A0", "F1")
+
+
+def test_the_placing_notebook_fits_the_placing_runs_and_hashes_the_copies(tmp_path: Path) -> None:
+    """**4 のセルで置く回を当てはめ、5 のセルで書いたファイルの SHA-256 を出す**（付録 B）。"""
+    target = tmp_path / "placing.ipynb"
+    argv = ["placing-notebook", "--sha", SHA, "--repo", REPO, "--drive-dir", "study/261219"]
+    assert study.run([*argv, "--only", "P/G1,P/FLG", "--write", str(target)]) == 0
+    document = json.loads(target.read_text(encoding="utf-8"))
+    cells = ["".join(cell["source"]) for cell in document["cells"]]
+    assert len(cells) == 6
+    assert "--only P/G1,P/FLG" in cells[4] and '--out "$DRIVE/placing"' in cells[4]
+    assert 'verify --runs "$DRIVE/placing" --only P/G1,P/FLG' in cells[5]
+    assert "placing/P/G1/report.md" in cells[5]
+    assert "置く森：**P/G1**" in cells[0] and "P/FLG" in cells[0]
+    text = "".join(cells).upper()
+    for secret in ("SUPABASE", "SERVICE_ROLE", "ODPT", "TOKEN", "SECRET", "--UPLOAD", "--REGISTER"):
+        assert secret not in text
+
+
+@pytest.mark.parametrize("labels", [(), ("F1/G1",), ("P/G1", "F1/G1")])
+def test_the_placing_notebook_takes_only_placing_runs(labels: tuple[str, ...]) -> None:
+    runs = tuple(run_of(label) for label in labels)
+    with pytest.raises(study_notebook.NotebookError):
+        study_notebook.placing_notebook(SHA, REPO, "x", runs)
+
+
+# ── 機械 ──────────────────────────────────────────────────────
+def test_the_cpu_model_is_read_from_cpuinfo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**G3 の時間は同じ CPU の回どうしで比べる**ので、CPU の名前を残す（Linux は cpuinfo）。"""
+    info = tmp_path / "cpuinfo"
+    info.write_text(
+        "processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU @ 2.20GHz\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(study, "CPUINFO", info)
+    assert study.cpu_model() == "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    assert study.machine_of().cpu_model == "Intel(R) Xeon(R) CPU @ 2.20GHz"
+    monkeypatch.setattr(study, "CPUINFO", tmp_path / "missing")
+    assert isinstance(study.cpu_model(), str)

@@ -8,8 +8,11 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
     window_study env --min-ram-gib 45
     window_study plan --stage 1 --local /content/data
     window_study run --stage 1 --local /content/data --out <Drive>/runs --scratch /content/scratch
+    window_study run --stage FG --fold F1 ...（段 F・G を折りごとに 2 つのセッションで並べる）
     window_study compare --runs <Drive>/runs --out <Drive>/summary --local /content/data
+    window_study verify --runs <Drive>/placing --only P/G1,P/FLG（写した成果物の SHA-256）
     window_study notebook --sha <40 桁> --repo <URL> --drive-dir <マイドライブの下> --write <.ipynb>
+    window_study placing-notebook --sha <40 桁> --repo <URL> --drive-dir <…> --only P/G1,P/FLG ...
 
 **1 回ごとに、手元の作業場（`--scratch`）に書いてから写す。** 写し終えたら最後に `done.json` を
 書く。だから `done.json` のある回だけが「済み」で、途中で止まった回は次に走らせ直す（再開）。
@@ -45,6 +48,8 @@ from bikechance_ml.analysis.study_arms import (
     FOLDS,
     PRODUCTION_FOREST,
     REFERENCE_ARM,
+    RERUN_ARM,
+    RERUN_FOLD,
     STAGES,
     Run,
     RunPaths,
@@ -52,6 +57,7 @@ from bikechance_ml.analysis.study_arms import (
     fit_days,
     missing_inputs,
     paths_of,
+    required_outputs,
     run_of,
     runs_of,
 )
@@ -67,8 +73,7 @@ DEFAULT_THREADS: Final[int] = 4
 SAMPLE_INTERVAL_S: Final[float] = 1.0
 #: 走らせてよい RAM の下限（GiB。§5.2：A1 の 38 GiB に 2 割の余白）。
 DEFAULT_MIN_RAM_GIB: Final[float] = 45.0
-#: 腕ごとに書くはずの物（無ければ「済み」にしない）。
-REQUIRED_OUTPUTS: Final[tuple[str, ...]] = ("report.md", "predictions.parquet", "artifact.json.gz")
+#: 比べの書き出し（`compare` の `--out` の下）。
 SUMMARY_MARKDOWN: Final[str] = "compare.md"
 SUMMARY_JSON: Final[str] = "compare.json"
 GIT_TIMEOUT_S: Final[float] = 10.0
@@ -89,6 +94,8 @@ class Machine:
     python: str
     system: str
     packages: dict[str, str]
+    #: CPU の名前。**G3 の予測の時間は、同じ CPU で測った回どうしだけで比べる**（§17.2）
+    cpu_model: str = ""
 
 
 def machine_of() -> Machine:
@@ -98,7 +105,24 @@ def machine_of() -> Machine:
         python=platform.python_version(),
         system=f"{platform.system()} {platform.machine()}",
         packages={name: _version(name) for name in ("lightgbm", "numpy", "pyarrow")},
+        cpu_model=cpu_model(),
     )
+
+
+#: Linux の CPU の名前の在りか。
+CPUINFO: Final[Path] = Path("/proc/cpuinfo")
+
+
+def cpu_model() -> str:
+    """CPU の名前。**Linux は `/proc/cpuinfo` の `model name`**、ほか（手元の Mac）は
+    `platform.processor()`。読めなければ空。
+    """
+    try:
+        lines = CPUINFO.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return platform.processor()
+    names = (line.partition(":")[2].strip() for line in lines if line.startswith("model name"))
+    return next(names, platform.processor())
 
 
 def mem_total_kib() -> int:
@@ -163,11 +187,17 @@ def run_env(options: argparse.Namespace) -> int:
 
 # ── 回を選ぶ ──────────────────────────────────────────────────
 def selected(options: argparse.Namespace) -> tuple[Run, ...]:
-    """`--stage` か `--only`（`F1/A0,F2/A0` のように並べる）。**同じ回を 2 度走らせない。**"""
+    """`--stage`（`--fold` で折りを絞れる）か `--only`（`F1/A0,F2/A0` のように並べる）。
+    **同じ回を 2 度走らせない。**
+    """
     if options.only:
-        labels = [one.strip() for one in options.only.split(",") if one.strip()]
-        return tuple(run_of(label) for label in dict.fromkeys(labels))
-    return runs_of(options.stage)
+        return tuple(run_of(label) for label in labels_of(options.only))
+    return runs_of(options.stage, options.fold)
+
+
+def labels_of(text: str) -> tuple[str, ...]:
+    """`F1/A0,F2/A0` を回の札に。**空を除き、同じ札は 1 度だけ**（並びは書いた順）。"""
+    return tuple(dict.fromkeys(one.strip() for one in text.split(",") if one.strip()))
 
 
 def state_of(paths: RunPaths) -> str:
@@ -292,7 +322,7 @@ def _keep(
     run: Run, final: RunPaths, work: RunPaths, watched: measure_fit.Watched, machine: Machine
 ) -> str:
     """作業場から写す。**済めば `done.json`、落ちたら `failed.json`**（どちらも最後に書く）。"""
-    lacking = [name for name in REQUIRED_OUTPUTS if not (work.root / name).exists()]
+    lacking = [name for name in required_outputs(run) if not (work.root / name).exists()]
     _set_aside_failure(final)
     if watched.exit_code == 0 and not lacking:
         _publish(work, final, done_json(run, watched, machine))
@@ -360,16 +390,15 @@ def _publish(work: RunPaths, final: RunPaths, done: dict[str, object] | None) ->
 
 
 def _copy(source: Path, target: Path) -> dict[str, object]:
-    """写して、**写す前の SHA-256 と、写した後の大きさ**を返す（Drive は読み戻さない）。"""
-    digest = hashlib.sha256()
-    with source.open("rb") as handle:
-        while chunk := handle.read(COPY_CHUNK_BYTES):
-            digest.update(chunk)
+    """写して、**写す前の SHA-256 と、写した後の大きさ**を返す（Drive は読み戻さない。
+    読み戻して確かめるのは `verify`）。
+    """
+    digest = _sha256(source)
     shutil.copyfile(source, target)
     size = target.stat().st_size
     if size != source.stat().st_size:
         raise OSError(f"写した大きさが違います: {target}")
-    return {"bytes": size, "sha256": digest.hexdigest()}
+    return {"bytes": size, "sha256": digest}
 
 
 def measured_json(
@@ -410,7 +439,7 @@ def run_compare(options: argparse.Namespace) -> int:
         print("比べる回がありません（A0 の済んだ折りが無い）", file=sys.stderr)
         return 1
     local = Path(options.local) if options.local else None
-    study = study_report.study_of(results, load_r0(runs, local))
+    study = study_report.study_of(results, load_r0(runs, local), load_rerun(runs))
     header = header_of(results)
     out = Path(options.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -494,6 +523,24 @@ def load_r0(runs: Path, local: Path | None) -> compare.ArtifactGap | None:
     )
 
 
+def load_rerun(runs: Path) -> compare.RerunCheck | None:
+    """F1 の A0e（いまのコード）と段 1 の A0 を突き合わせる（§5.6）。**片方でも無ければ `None`。**
+
+    森は木の構造と値で、確率は検証の行の上で、どちらもビット単位で比べる。
+    """
+    ours = paths_of(runs, run_of(f"{RERUN_FOLD}/{RERUN_ARM}"))
+    theirs = paths_of(runs, run_of(f"{RERUN_FOLD}/{REFERENCE_ARM}"))
+    if not (ours.done.exists() and theirs.done.exists()):
+        return None
+    gap = compare.artifact_gap(
+        from_bytes(ours.artifact.read_bytes()), from_bytes(theirs.artifact.read_bytes())
+    )
+    probabilities = [
+        compare.probabilities_of(pq.read_table(one.predictions)) for one in (ours, theirs)
+    ]
+    return compare.RerunCheck(gap, compare.candidate_gap(*probabilities))
+
+
 def header_of(results: Mapping[str, Mapping[str, study_report.ArmResult]]) -> dict[str, str]:
     finished = {fold: "・".join(by_arm) for fold, by_arm in results.items()}
     return {
@@ -506,12 +553,81 @@ def header_of(results: Mapping[str, Mapping[str, study_report.ArmResult]]) -> di
 # ── ノート ────────────────────────────────────────────────────
 def run_notebook(options: argparse.Namespace) -> int:
     """Colab のノートを書く。**リポジトリには置かない**（Drive にだけ）。"""
-    document = study_notebook.notebook(options.sha, options.repo, options.drive_dir, options.stage)
-    target = Path(options.write)
+    document = study_notebook.notebook(
+        options.sha, options.repo, options.drive_dir, options.stage, options.fold
+    )
+    return _write_notebook(Path(options.write), document)
+
+
+def run_placing_notebook(options: argparse.Namespace) -> int:
+    """置く回のノートを書く（付録 B・§18.1）。**回は置く回の窓（P）に限る。**"""
+    runs = tuple(run_of(label) for label in labels_of(options.only))
+    document = study_notebook.placing_notebook(options.sha, options.repo, options.drive_dir, runs)
+    return _write_notebook(Path(options.write), document)
+
+
+def _write_notebook(target: Path, document: dict[str, object]) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(study_notebook.to_text(document), encoding="utf-8")
     print(f"ノートを書きました: {target}")
     return 0
+
+
+# ── 写した成果物の確かめ ──────────────────────────────────────
+@dataclass(frozen=True)
+class Hashed:
+    """1 つのファイルの、`done.json` に記録した SHA-256 と、いま読み直した SHA-256。"""
+
+    label: str
+    name: str
+    recorded: str | None
+    actual: str | None
+
+    @property
+    def matches(self) -> bool:
+        return self.recorded is not None and self.recorded == self.actual
+
+
+def run_verify(options: argparse.Namespace) -> int:
+    """済んだ回の書き出しを読み直し、SHA-256 を出す。**記録と違う・無い・済んでいなければ 1。**"""
+    runs = Path(options.runs)
+    found = [
+        hashed_files(paths_of(runs, run_of(label)), label) for label in labels_of(options.only)
+    ]
+    rows = [one for group in found for one in group]
+    for one in rows:
+        mark = "一致" if one.matches else "**違う**"
+        print(f"{one.label}\t{one.name}\t{one.actual or '無い'}\t{mark}")
+    return 0 if rows and all(group for group in found) and all(one.matches for one in rows) else 1
+
+
+def hashed_files(paths: RunPaths, label: str) -> tuple[Hashed, ...]:
+    """`done.json` の `files` のそれぞれ。**済んでいなければ空**（呼ぶ側が 1 にする）。"""
+    done = _read_json(paths.done)
+    files = done.get("files") if done is not None else None
+    if not isinstance(files, dict):
+        print(f"{label}\t済んでいない（done.json が無い）", file=sys.stderr)
+        return ()
+    return tuple(
+        Hashed(label, name, _recorded(entry), _sha256(paths.root / name))
+        for name, entry in sorted(files.items())
+    )
+
+
+def _recorded(entry: object) -> str | None:
+    value = entry.get("sha256") if isinstance(entry, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def _sha256(path: Path) -> str | None:
+    """ファイルの SHA-256。**無ければ `None`。**"""
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(COPY_CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 # ── 小さな道具 ────────────────────────────────────────────────
@@ -547,14 +663,22 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     run.add_argument("--retry-failed", action="store_true", help="落ちた回も走らせ直す")
     run.add_argument("--interval-s", type=float, default=SAMPLE_INTERVAL_S)
     _add_compare(commands.add_parser("compare", help="済んだ回を比べ、判定を書く"))
+    verify = commands.add_parser("verify", help="済んだ回の書き出しの SHA-256 を確かめる")
+    verify.add_argument("--runs", required=True, help="run の --out")
+    verify.add_argument("--only", required=True, help="回を並べる（P/G1,P/FLG のように）")
     _add_notebook(commands.add_parser("notebook", help="Colab のノートを書く"))
-    return parser.parse_args(argv)
+    _add_placing_notebook(commands.add_parser("placing-notebook", help="置く回のノートを書く"))
+    options = parser.parse_args(argv)
+    if getattr(options, "fold", None) and not getattr(options, "stage", None):
+        parser.error("--fold は --stage と一緒に使います（--only は回をじかに並べる）")
+    return options
 
 
 def _add_runs(parser: argparse.ArgumentParser, *, needs_out: bool) -> None:
     chosen = parser.add_mutually_exclusive_group(required=True)
-    chosen.add_argument("--stage", type=int, choices=sorted(STAGES))
+    chosen.add_argument("--stage", choices=list(STAGES))
     chosen.add_argument("--only", help="回を並べる（F1/A0,F2/A0 のように）")
+    parser.add_argument("--fold", choices=list(FOLDS), help="段の回を、この折りだけに絞る")
     parser.add_argument("--local", required=True, help="入力の写しの根（mirror の書き出し）")
     parser.add_argument("--out", required=needs_out, help="回ごとの書き出し先（runs）")
 
@@ -569,7 +693,16 @@ def _add_notebook(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sha", required=True, help="固定するコードの SHA（40 桁）")
     parser.add_argument("--repo", required=True, help="clone する公開リポジトリの URL")
     parser.add_argument("--drive-dir", required=True, help="マイドライブの下の調べの場所")
-    parser.add_argument("--stage", default="1", help="段の番号か、--only に渡す回の並び")
+    parser.add_argument("--stage", default="1", help="段の名前か、--only に渡す回の並び")
+    parser.add_argument("--fold", choices=list(FOLDS), help="段の回を、この折りだけに絞る")
+    parser.add_argument("--write", required=True, help="ノートを書く場所（.ipynb）")
+
+
+def _add_placing_notebook(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--sha", required=True, help="固定するコードの SHA（40 桁）")
+    parser.add_argument("--repo", required=True, help="clone する公開リポジトリの URL")
+    parser.add_argument("--drive-dir", required=True, help="マイドライブの下の調べの場所")
+    parser.add_argument("--only", required=True, help="置く回の並び（P/G1,P/FLG のように）")
     parser.add_argument("--write", required=True, help="ノートを書く場所（.ipynb）")
 
 
@@ -578,7 +711,9 @@ COMMANDS: Final = {
     "plan": run_plan,
     "run": run_runs,
     "compare": run_compare,
+    "verify": run_verify,
     "notebook": run_notebook,
+    "placing-notebook": run_placing_notebook,
 }
 
 
