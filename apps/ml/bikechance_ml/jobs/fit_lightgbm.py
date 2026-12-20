@@ -73,7 +73,7 @@ import importlib.metadata
 import platform
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -106,15 +106,16 @@ from bikechance_ml.eval.candidates import (
 )
 from bikechance_ml.eval.dataset import TARGETS, Samples, Target
 from bikechance_ml.eval.split import DaySplit, mask_of, runs_text, split_days
-from bikechance_ml.features import coverage
+from bikechance_ml.features import coverage, feature_sets
 from bikechance_ml.features.arrays import Bools, Features, Float64
-from bikechance_ml.features.constants import FEATURE_SET, HORIZONS_MIN
+from bikechance_ml.features.constants import HORIZONS_MIN
 from bikechance_ml.features.fingerprint import Fingerprint
 from bikechance_ml.io.supabase import SupabaseIo, open_storage
-from bikechance_ml.jobs import climate, memory_trace
+from bikechance_ml.jobs import climate, memory_trace, profile_days
 from bikechance_ml.jobs.cards import LABEL_PATTERN, card_reference, expand
 from bikechance_ml.jobs.fit_baseline import DEFAULT_TRAIN_DAYS
 from bikechance_ml.jobs.window import (
+    Added,
     Window,
     day_reader,
     days_between,
@@ -201,7 +202,7 @@ class MissingExtraDayError(RuntimeError):
 
 
 class CompareForestError(RuntimeError):
-    """比べる森を読めない（森でない・成果物が無い・特徴量の版が違う）。**別の森で測らない。**"""
+    """比べる森を読めない（森でない・成果物が無い・知らない特徴量の版）。**別の森で測らない。**"""
 
 
 # ── 測るだけの回の作りの差（`docs/261219_PLAN_memory.md` §4.2）─────────
@@ -215,10 +216,12 @@ class Tuning:
     col_wise: bool = False
     #: 学習の行の薄め方（T19・T38）
     thin: thinning.ThinSpec | None = None
+    #: 版で足す列の単調制約を入れるか（`matrix.ADDED_MONOTONE_COLUMNS`）。**外すのは段 F の FLG−**
+    added_monotone: bool = True
 
     @property
     def is_default(self) -> bool:
-        return self.seed is None and not self.col_wise and self.thin is None
+        return self.seed is None and not self.col_wise and self.thin is None and self.added_monotone
 
     def overrides(self) -> dict[str, object]:
         """`PARAMS` に重ねる値。**薄め方はパラメータではない**（行を選ぶだけ）ので入らない。"""
@@ -233,6 +236,7 @@ class Tuning:
             *([f"種 {self.seed}"] if self.seed is not None else []),
             *(["force_col_wise"] if self.col_wise else []),
             *([self.thin.describe()] if self.thin is not None else []),
+            *(["足した列の単調制約なし"] if not self.added_monotone else []),
         ]
         return "・".join(parts) if parts else "既定"
 
@@ -277,6 +281,8 @@ class Request:
     compare_forests: tuple[str, ...] = ()
     #: 森の作りの差（学習の窓の調べ）。**測るだけの回だけ**
     tuning: Tuning = DEFAULT_TUNING
+    #: 特徴量の版（`features/feature_sets.py`）。**置けるのは v4 だけ**（E5 まで）
+    feature_set: feature_sets.FeatureSet = feature_sets.V4
 
     @property
     def needs_storage(self) -> bool:
@@ -292,8 +298,10 @@ def request_of(options: argparse.Namespace) -> Request:
     extra = parse_extra_days(options.extra_days)
     compared = parse_compare_forests(options.compare_forests)
     refuse_compare_locally(options, compared)
+    chosen_set = feature_set_of(options)
     tuning = tuning_of(options)
     refuse_tuning_when_placing(options, tuning)
+    refuse_added_monotone_without_flow(chosen_set, tuning)
     return Request(
         days=with_extra_days(_days_of(options), extra),
         eval_days=options.eval_days,
@@ -312,7 +320,30 @@ def request_of(options: argparse.Namespace) -> Request:
         extra_days=extra,
         compare_forests=compared,
         tuning=tuning,
+        feature_set=chosen_set,
     )
+
+
+def feature_set_of(options: argparse.Namespace) -> feature_sets.FeatureSet:
+    """特徴量の版を読む。**置けない版は、置く回で止める**（v5 は E5 で推論が列を作れるまで）。"""
+    try:
+        chosen = feature_sets.feature_set(options.feature_set)
+    except feature_sets.UnknownFeatureSetError as error:
+        raise OptionError(str(error)) from error
+    if not chosen.placeable and (options.upload or options.register):
+        raise OptionError(
+            f"特徴量の版 {chosen.name} は、まだ置けません（測るだけの回で使う。"
+            "--upload・--register と一緒に使わない）"
+        )
+    return chosen
+
+
+def refuse_added_monotone_without_flow(chosen: feature_sets.FeatureSet, tuning: Tuning) -> None:
+    """**`--no-added-monotone` は FL の族のある版だけ**（無い版では何も変わらない。書き間違い）。"""
+    if not tuning.added_monotone and "fl" not in chosen.families:
+        raise OptionError(
+            f"--no-added-monotone は FL の族のある版（v5・v5-fl）で使います: {chosen.name}"
+        )
 
 
 def tuning_of(options: argparse.Namespace) -> Tuning:
@@ -324,7 +355,12 @@ def tuning_of(options: argparse.Namespace) -> Tuning:
         thin = None if not options.thin else thinning.parse_spec(options.thin, keep)
     except thinning.ThinError as error:
         raise OptionError(str(error)) from error
-    return Tuning(seed=options.seed, col_wise=options.col_wise, thin=thin)
+    return Tuning(
+        seed=options.seed,
+        col_wise=options.col_wise,
+        thin=thin,
+        added_monotone=not options.no_added_monotone,
+    )
 
 
 def refuse_tuning_when_placing(options: argparse.Namespace, tuning: Tuning) -> None:
@@ -334,8 +370,8 @@ def refuse_tuning_when_placing(options: argparse.Namespace, tuning: Tuning) -> N
     """
     if not tuning.is_default and (options.upload or options.register):
         raise OptionError(
-            "--seed・--col-wise・--thin は測るだけの回で使います（--upload・--register と一緒に"
-            f"使わない）: {tuning.describe()}"
+            "--seed・--col-wise・--thin・--no-added-monotone は測るだけの回で使います"
+            f"（--upload・--register と一緒に使わない）: {tuning.describe()}"
         )
 
 
@@ -564,25 +600,34 @@ def labels_for(samples: Samples, rows: TrainRows, target: Target) -> Float64:
 
 
 def params_for(
-    candidate: Candidate, target: Target, tuning: Tuning = DEFAULT_TUNING
+    candidate: Candidate,
+    target: Target,
+    tuning: Tuning = DEFAULT_TUNING,
+    columns: Sequence[str] = matrix.MODEL_COLUMNS,
 ) -> dict[str, object]:
     """候補とターゲットのパラメータ。**単調制約**は当てる側の台数に対して非減少（§7.2）。
 
-    `tuning` は測るだけの回の差（種・列ごとの作り）。既定なら `PARAMS` のまま。
+    `tuning` は測るだけの回の差（種・列ごとの作り・足した列の制約）。既定なら `PARAMS` のまま。
+    `columns` は行列の列の並び（版で足す列の制約の位置が決まる。`matrix.monotone_constraints`）。
     """
+    constraints = matrix.monotone_constraints(target.name, columns, added=tuning.added_monotone)
     return {
         **PARAMS,
         **tuning.overrides(),
         "learning_rate": candidate.learning_rate,
-        "monotone_constraints": list(matrix.monotone_constraints(target.name)),
+        "monotone_constraints": list(constraints),
     }
 
 
 def train_one(
-    dataset: lgb.Dataset, target: Target, candidate: Candidate, tuning: Tuning = DEFAULT_TUNING
+    dataset: lgb.Dataset,
+    target: Target,
+    candidate: Candidate,
+    tuning: Tuning = DEFAULT_TUNING,
+    columns: Sequence[str] = matrix.MODEL_COLUMNS,
 ) -> lgb.Booster:
     """1 ターゲット × 1 候補を当てはめる。**本数は固定**（早期終了を使わない理由は冒頭）。"""
-    params = params_for(candidate, target, tuning)
+    params = params_for(candidate, target, tuning, columns)
     return lgb.train(params, dataset, num_boost_round=candidate.trees)
 
 
@@ -609,9 +654,10 @@ def grow(
     candidate: Candidate,
     blocks: Sequence[Features],
     tuning: Tuning = DEFAULT_TUNING,
+    columns: Sequence[str] = matrix.MODEL_COLUMNS,
 ) -> Grown:
     """育てて平たくし、**`Booster.predict` と照合してから**返す。重要度も木を捨てる前に取る。"""
-    booster = train_one(dataset, target, candidate, tuning)
+    booster = train_one(dataset, target, candidate, tuning, columns)
     flat, check = flatten_and_verify(booster, f"{candidate.name} / {target.name}", blocks)
     gains = np.asarray(booster.feature_importance(importance_type="gain"), dtype=np.float64)
     return Grown(flat, check, candidates.top_importance(booster.feature_name(), gains))
@@ -625,6 +671,7 @@ def fit_candidates(
     blocks: Sequence[Features],
     rows: TrainRows | None = None,
     tuning: Tuning = DEFAULT_TUNING,
+    added: Added | None = None,
 ) -> dict[str, dict[Candidate, Grown]]:
     """ターゲット → 候補 → 森。**学習の行列も `Dataset` も 1 度だけ作る**（§12 の 168・L1）。
 
@@ -635,12 +682,16 @@ def fit_candidates(
     行列が残る（L1 で削りたい 1 行 274 B）。
 
     `rows` は学習の行（薄めたときは残す行。`train_rows`）。無ければ学習の日の行ぜんぶ。
+    `added` は版で足す族（v5）。学習の行にも、検証の行と同じ作り方で付く（`matrix_of`）。
     """
     chosen = rows if rows is not None else TrainRows(mask_of(samples, split.fit))
-    dataset = dataset_for(matrix_of(window, split.fit, chosen.keep), samples, chosen, TARGETS[0])
+    columns = matrix.columns_with(() if added is None else added.families)
+    dataset = dataset_for(
+        matrix_of(window, split.fit, chosen.keep, added), samples, chosen, TARGETS[0]
+    )
     memory_trace.mark("fit_matrix")
     return {
-        target.name: _grow_target(dataset, samples, chosen, target, wanted, blocks, tuning)
+        target.name: _grow_target(dataset, samples, chosen, target, wanted, blocks, tuning, columns)
         for target in TARGETS
     }
 
@@ -653,12 +704,13 @@ def _grow_target(
     wanted: Sequence[Candidate],
     blocks: Sequence[Features],
     tuning: Tuning,
+    columns: Sequence[str] = matrix.MODEL_COLUMNS,
 ) -> dict[Candidate, Grown]:
     """1 ターゲットの候補を育てる。**ラベルを付け替えてから**（最初のターゲットでは同じ値）。"""
     dataset.set_label(labels_for(samples, rows, target))
     grown: dict[Candidate, Grown] = {}
     for one in wanted:
-        grown[one] = grow(dataset, target, one, blocks, tuning)
+        grown[one] = grow(dataset, target, one, blocks, tuning, columns)
         memory_trace.mark(f"grown:{target.name}:{one.spec}")
     return grown
 
@@ -774,6 +826,22 @@ def _walk_seconds(forests: Mapping[str, forest.Forest], block: Features) -> floa
 
 # ── まとめる ──────────────────────────────────────────────────
 @dataclass(frozen=True)
+class Profiles:
+    """版で足す列の指定：**候補の版**と、その源の日次の表を取る口（`jobs/profile_days.py`）。"""
+
+    feature_set: feature_sets.FeatureSet
+    read_daily: profile_days.ReadDaily
+
+
+@dataclass(frozen=True)
+class ComparedForest:
+    """比べる森（W12-06）。**森が見る列の並び**も持つ——版が違えば、同じ行列から選ぶ列が違う。"""
+
+    forests: Mapping[str, forest.Forest]
+    feature_set: feature_sets.FeatureSet
+
+
+@dataclass(frozen=True)
 class CandidateFit:
     """1 つの候補の当てはめ。**森・照合・素性を一緒に運ぶ。**"""
 
@@ -840,6 +908,8 @@ class Fitted:
     thin_plan: thinning.ThinPlan | None = None
     #: 検証の行と、その行の雨（`--predictions` が書く）
     validation: Validation | None = None
+    #: 候補の森の特徴量の版（成果物・登録簿・報告書・予測の表に残す）
+    feature_set: feature_sets.FeatureSet = feature_sets.V4
 
     def summary_of(self, candidate: Candidate) -> Summary:
         return next(one for one in self.summaries if one.candidate == candidate)
@@ -851,8 +921,9 @@ def fit_and_score(
     split: DaySplit,
     climate_source: climatology.Source,
     wanted: Sequence[Candidate],
-    compared: Mapping[str, Mapping[str, forest.Forest]] | None = None,
+    compared: Mapping[str, ComparedForest] | None = None,
     tuning: Tuning = DEFAULT_TUNING,
+    profiles: Profiles | None = None,
 ) -> Fitted:
     """候補を当てはめて平たくし、**B3 と同じ検証行の上で**測り、候補ごとに門を当てる。
 
@@ -864,17 +935,30 @@ def fit_and_score(
 
     `tuning` は測るだけの回の差（学習の窓の調べ）。**薄めても B0〜B3 と検証の行は変わらない**
     ——薄めるのは LightGBM に渡す学習の行だけで、`samples` はそのまま `harness` に渡る。
+
+    `profiles` は**版で足す列**の指定（候補の版と、日次の表を取る口。v5。D-54）。検証の行列は、
+    候補と比べる森が見る族をすべて付けて 1 度だけ作り、森ごとに列を選ぶ（`matrix.select`）。
     """
-    built = matrix_of(window, split.evaluate)
+    chosen_set = feature_sets.V4 if profiles is None else profiles.feature_set
+    others_in = compared or {}
+    built = matrix_of(window, split.evaluate, added=_added(profiles, others_in.values()))
     memory_trace.mark("validation_matrix")
+    mine = matrix.select(built, matrix.columns_for(chosen_set.name))
     rows = train_rows(window, samples, split, tuning.thin)
-    blocks = verification_blocks(built.values)
-    grown = fit_candidates(window, samples, split, wanted, blocks, rows, tuning)
+    blocks = verification_blocks(mine.values)
+    grown = fit_candidates(
+        window, samples, split, wanted, blocks, rows, tuning, _added(profiles, ())
+    )
     memory_trace.mark("fitted")
     evaluated = samples.take(mask_of(samples, split.evaluate))
-    fits = {one: assemble(one, grown, built.values, evaluated) for one in wanted}
-    extra = {one.name: predict_on(fit.forests, built) for one, fit in fits.items()}
-    others = {name: predict_on(forests, built) for name, forests in (compared or {}).items()}
+    fits = {one: assemble(one, grown, mine.values, evaluated) for one in wanted}
+    extra = {one.name: predict_on(fit.forests, mine) for one, fit in fits.items()}
+    others = {
+        name: predict_on(
+            one.forests, matrix.select(built, matrix.columns_for(one.feature_set.name))
+        )
+        for name, one in others_in.items()
+    }
     outcome = _with_trained_rows(
         harness.run(
             samples,
@@ -901,7 +985,24 @@ def fit_and_score(
         tuning=tuning,
         thin_plan=rows.plan,
         validation=Validation(evaluated, precip),
+        feature_set=chosen_set,
     )
+
+
+def _added(profiles: Profiles | None, compared: Iterable[ComparedForest]) -> Added | None:
+    """行列に足す族：**候補の版と、比べる森の版の族を合わせたもの**（無ければ足さない）。
+
+    比べる森が v5 なら、候補が v4 でも日次の表が要る——その口が無ければ止める。
+    """
+    own = () if profiles is None else (profiles.feature_set,)
+    families = feature_sets.families_of([*own, *(one.feature_set for one in compared)])
+    if not families:
+        return None
+    if profiles is None:
+        raise CompareForestError(
+            "比べる森が版で足す列を見ます（v5）。日次の表を取る口を渡してください"
+        )
+    return Added(families=families, read_daily=profiles.read_daily)
 
 
 def _with_trained_rows(outcome: harness.Outcome, rows: TrainRows) -> harness.Outcome:
@@ -911,7 +1012,7 @@ def _with_trained_rows(outcome: harness.Outcome, rows: TrainRows) -> harness.Out
 
 def rain_of(built: matrix.Matrix) -> Float64:
     """検証の行の雨。**行列の `precip_mm_target`**——森が見たのと同じ値（W12-06）。"""
-    return np.asarray(built.values[:, matrix.MODEL_COLUMNS.index(RAIN_COLUMN)], dtype=np.float64)
+    return np.asarray(built.values[:, built.columns.index(RAIN_COLUMN)], dtype=np.float64)
 
 
 def rain_cells(
@@ -938,7 +1039,9 @@ class Chosen:
 def choose(fitted: Fitted, candidate: Candidate, version: str) -> Chosen:
     """選んだ候補の成果物と門の表。**表は、この森のバイト列の SHA-256 を焼き付ける。**"""
     split = fitted.outcome.split
-    artifact = build_artifact(fitted.fits[candidate], split.fit, version, fitted.tuning)
+    artifact = build_artifact(
+        fitted.fits[candidate], split.fit, version, fitted.tuning, fitted.feature_set
+    )
     body = lightgbm_artifact.to_bytes(artifact)
     table = gate_tables.from_judged(
         fitted.summary_of(candidate).judged,
@@ -950,15 +1053,22 @@ def choose(fitted: Fitted, candidate: Candidate, version: str) -> Chosen:
 
 
 def build_artifact(
-    fit: CandidateFit, days: Sequence[date], version: str, tuning: Tuning = DEFAULT_TUNING
+    fit: CandidateFit,
+    days: Sequence[date],
+    version: str,
+    tuning: Tuning = DEFAULT_TUNING,
+    chosen_set: feature_sets.FeatureSet = feature_sets.V4,
 ) -> lightgbm_artifact.LightGbmArtifact:
-    """成果物。**パラメータは当てはめに渡したもの**（測るだけの回の種・列ごとの作りも入る）。"""
+    """成果物。**パラメータは当てはめに渡したもの**（測るだけの回の種・列ごとの作りも入る）。
+
+    列の並びは**特徴量の版で決まる**（`matrix.columns_for`。v5 なら v4 の後ろに 14 列）。
+    """
     one = fit.candidate
     params = {**PARAMS, **tuning.overrides()}
     return lightgbm_artifact.build(
         forests=fit.forests,
         model_version=version,
-        feature_set=FEATURE_SET,
+        feature_set=chosen_set.name,
         created_at=datetime.now(UTC).isoformat(),
         train_days=[day.isoformat() for day in days],
         horizons_min=HORIZONS_MIN,
@@ -996,7 +1106,7 @@ def _basics(fitted: Fitted, candidate: Candidate) -> dict[str, object]:
         "extra_days": [day.isoformat() for day in fitted.extra_days],
         "n_fit": outcome.n_fit,
         "n_eval": outcome.n_eval,
-        "feature_set": FEATURE_SET,
+        "feature_set": fitted.feature_set.name,
         "candidate": {"trees": candidate.trees, "learning_rate": candidate.learning_rate},
         "num_boost_round": candidate.trees,
         "brier_weighted": _to_brier_rows(outcome, candidate.name),
@@ -1187,6 +1297,12 @@ def _add_window(parser: argparse.ArgumentParser) -> None:
         help="窓より古い、学習に足す日（YYYY-MM-DD をカンマで並べる。測るだけの回だけ。W12-06）",
     )
     parser.add_argument("--local", default=None, help="Storage の代わりに読む場所")
+    parser.add_argument(
+        "--feature-set",
+        default=feature_sets.V4.name,
+        choices=tuple(feature_sets.FEATURE_SETS),
+        help="特徴量の版（v5 は日次の表から列を足す。置けるのは v4 だけ。開発プランの D-54）",
+    )
 
 
 def _add_candidates(parser: argparse.ArgumentParser) -> None:
@@ -1249,6 +1365,11 @@ def _add_study(parser: argparse.ArgumentParser) -> None:
         "--thin-keep",
         default=None,
         help="薄めない日（YYYY-MM-DD をカンマで並べる。学習の最後の 7 日は言わなくても守る）",
+    )
+    parser.add_argument(
+        "--no-added-monotone",
+        action="store_true",
+        help=f"版で足す列（fl_exp_*）の単調制約を外す（段 F の FLG−）{only}",
     )
     parser.add_argument(
         "--predictions",
@@ -1364,7 +1485,17 @@ def make(source: SupabaseIo | None, request: Request) -> Made:
     memory_trace.mark("climate")
     fitted = replace(
         fit_and_score(
-            window, samples, split, chosen_climate, request.candidates, compared, request.tuning
+            window,
+            samples,
+            split,
+            chosen_climate,
+            request.candidates,
+            compared,
+            request.tuning,
+            Profiles(
+                request.feature_set,
+                profile_days.daily_reader(None if request.local else source, request.local),
+            ),
         ),
         extra_days=request.extra_days,
     )
@@ -1393,16 +1524,19 @@ def refuse_missing_extra(opened: Window, extra: Sequence[date]) -> None:
 
 def load_compared(
     source: registry.ReadsModels, versions: Sequence[str]
-) -> dict[str, Mapping[str, forest.Forest]]:
-    """比べる森（列の名前 → ターゲット → 森。W12-06）。**無ければ空**。"""
+) -> dict[str, ComparedForest]:
+    """比べる森（列の名前 → 森と版。W12-06）。**無ければ空**。"""
     return {
         f"{COMPARED_PREFIX} {version}": compared_forests(source, version) for version in versions
     }
 
 
-def compared_forests(source: registry.ReadsModels, version: str) -> Mapping[str, forest.Forest]:
+def compared_forests(source: registry.ReadsModels, version: str) -> ComparedForest:
     """**配る側と同じ決まりで読む**：登録簿で引き、森であること・成果物の列と語彙
-    （`from_bytes`）・特徴量の版を照合する。**読むだけで、何も書かない。**
+    （`from_bytes`。版の列の並びと同じか）・知っている版かを照合する。**読むだけで、何も書かない。**
+
+    **版は候補と違ってよい**（v5 の候補を、いまの v4 の森と同じ行で比べる。D-54）。検証の
+    行列は両方の族を付けて作り、森ごとに列を選ぶ（`fit_and_score`）。
     """
     registered = registry.named(source, version)
     if registered.kind != LIGHTGBM_KIND:
@@ -1410,13 +1544,12 @@ def compared_forests(source: registry.ReadsModels, version: str) -> Mapping[str,
     body = source.download(registry.MODEL_BUCKET, registered.artifact_path)
     if body is None:
         raise CompareForestError(f"{version} の成果物が Storage にありません")
-    artifact = lightgbm_artifact.from_bytes(body)
-    if artifact.feature_set != FEATURE_SET:
-        raise CompareForestError(
-            f"{version} の特徴量の版（{artifact.feature_set}）が、"
-            f"いまの版（{FEATURE_SET}）と違います"
-        )
-    return artifact.forests
+    try:
+        artifact = lightgbm_artifact.from_bytes(body)
+        chosen = feature_sets.feature_set(artifact.feature_set)
+    except (lightgbm_artifact.ArtifactMismatchError, feature_sets.UnknownFeatureSetError) as error:
+        raise CompareForestError(f"{version} の成果物を読めません: {error}") from error
+    return ComparedForest(forests=artifact.forests, feature_set=chosen)
 
 
 def refuse_missing_end(opened: Window, days: Sequence[date]) -> None:
@@ -1533,7 +1666,7 @@ def prediction_facts(fitted: Fitted, version: str) -> dict[str, object]:
     outcome = fitted.outcome
     return {
         "version": version,
-        "feature_set": FEATURE_SET,
+        "feature_set": fitted.feature_set.name,
         "split": _split_rows(outcome.split),
         "extra_days": [day.isoformat() for day in fitted.extra_days],
         "n_fit": outcome.n_fit,
@@ -1560,6 +1693,7 @@ def _tuning_rows(tuning: Tuning) -> dict[str, object]:
     return {
         "seed": PARAMS["seed"] if tuning.seed is None else tuning.seed,
         "col_wise": tuning.col_wise,
+        "added_monotone": tuning.added_monotone,
         "thin": None
         if thin is None
         else {
@@ -1626,6 +1760,7 @@ def render_report(made: Made) -> str:
         report_note(fitted),
         "fit_lightgbm",
         weather=fitted.weather,
+        feature_set=fitted.feature_set.name,
     )
     facts = {one: fit.facts for one, fit in fitted.fits.items()}
     chosen = None if made.chosen is None else made.chosen.candidate

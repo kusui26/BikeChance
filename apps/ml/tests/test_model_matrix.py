@@ -187,9 +187,9 @@ def test_strings_use_the_vocabulary_order() -> None:
 
 
 def test_a_column_that_is_missing_stops() -> None:
-    """**黙って NaN で埋めない。** 表に列が無ければ pyarrow が例外にする。"""
+    """**黙って NaN で埋めない。** 表に列が無ければ、名前を挙げて止める。"""
     trimmed = BUILT.drop_columns(["bikes"])
-    with pytest.raises(KeyError):
+    with pytest.raises(matrix.MissingColumnsError, match="bikes"):
         matrix.build(trimmed)
 
 

@@ -30,6 +30,10 @@ name: LightGBM v1 を当てはめる
 # `allow_mixed_weather`（天気の被覆の違う日を承知で混ぜる。11-15 は天気のアーカイブが欠け、被覆が
 # 96.9% しかない）。
 #
+# **`feature_set`**（開発プランの D-54）：`v5` は v4 の学習サンプルに、日次の表から作った 28 日と
+# 84 日のプロファイルの列（FL・LG）を足して当てはめる。**v5 は測るだけ**（置く回・登録する回では
+# 当てはめる側が断る。推論が v5 の列を作れるのは E5 から）。v5 の森を比べる森にも渡せる。
+#
 # **定時では走らせない。** `push` / `pull_request` も付けない——秘密を使うワークフローだから
 # である（D-12）。**ファイル名を変えない**（`workflow_dispatch` の登録もファイル単位）。
 on:
@@ -89,6 +93,14 @@ on:
         required: false
         type: boolean
         default: false
+      feature_set:
+        description: "特徴量の版（v5 は FL・LG の列を足す。測るだけで、置く回・登録する回では断る。D-54）"
+        required: false
+        type: choice
+        options:
+          - v4
+          - v5
+        default: v4
 
 # 読むのは Storage だけ。**このジョブは GITHUB_TOKEN を 1 つも使わない。**
 permissions: {}
@@ -101,7 +113,7 @@ concurrency:
 
 jobs:
   fit:
-    name: 学習 ${{ inputs.days }} 日・検証 ${{ inputs.eval_days }} 日（${{ inputs.to_date }} まで）
+    name: 学習 ${{ inputs.days }} 日・検証 ${{ inputs.eval_days }} 日・${{ inputs.feature_set }}（${{ inputs.to_date }} まで）
     runs-on: ubuntu-latest
     # 学習 8 日・300 本で 26 分（W5 プラン §12 の 168）。28 日・候補 3 つ（450 本）は
     # その数倍を見ておく。**6 時間がジョブの上限**（公開リポジトリ）
@@ -159,6 +171,7 @@ jobs:
           EXTRA_DAYS: ${{ inputs.extra_days }}
           COMPARE_FORESTS: ${{ inputs.compare_forests }}
           ALLOW_MIXED_WEATHER: ${{ inputs.allow_mixed_weather }}
+          FEATURE_SET: ${{ inputs.feature_set }}
         run: |
           # **検証の日数は正の整数だけ**。置く回・登録する回は 2 日に限る（上の注記）
           if ! [[ "${EVAL_DAYS}" =~ ^[1-9][0-9]*$ ]]; then
@@ -172,6 +185,7 @@ jobs:
           args=(
             --to "${TO_DATE}" --train-days "${TRAIN_DAYS}" --eval-days "${EVAL_DAYS}" --purge-days 1
             --candidates "${CANDIDATES}"
+            --feature-set "${FEATURE_SET}"
             --report "${RUNNER_TEMP}/fit.md"
             --card "../../docs/model_cards/{version}.md"
           )

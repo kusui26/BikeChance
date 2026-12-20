@@ -110,8 +110,9 @@ def _shared(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
         one: Candidate,
         blocks: Sequence[object],
         tuning: fit.Tuning = fit.DEFAULT_TUNING,
+        columns: Sequence[str] = matrix.MODEL_COLUMNS,
     ) -> fit.Grown:
-        booster = fit.train_one(dataset, target, one, tuning)
+        booster = fit.train_one(dataset, target, one, tuning, columns)
         made.setdefault(target.name, []).append(booster.model_to_string())
         return fit.Grown(forest.flatten(booster.dump_model()), fit.Checked(0, 0.0), ())
 

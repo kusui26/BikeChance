@@ -37,7 +37,7 @@ from bikechance_ml.eval import candidates, gates, harness, rain_bands
 from bikechance_ml.eval.candidates import Candidate, ForestFacts, Importance
 from bikechance_ml.eval.dataset import BUCKET_LABELS, TARGETS, Samples, to_samples
 from bikechance_ml.eval.split import DaySplit, mask_of, split_days
-from bikechance_ml.features import coverage
+from bikechance_ml.features import coverage, feature_sets
 from bikechance_ml.features.arrays import Float32
 from bikechance_ml.features.fingerprint import Fingerprint
 from bikechance_ml.features.schema import WEATHER_COLUMNS
@@ -610,9 +610,9 @@ def test_the_fit_matrix_is_built_once_for_all_candidates(
     grown: list[tuple[str, Candidate]] = []
     original = matrix.empty
 
-    def counted(rows: int) -> matrix.Matrix:
+    def counted(rows: int, columns: Sequence[str] = matrix.MODEL_COLUMNS) -> matrix.Matrix:
         reserved.append(rows)
-        return original(rows)
+        return original(rows, columns)
 
     @dataclass
     class Relabeled:
@@ -626,7 +626,12 @@ def test_the_fit_matrix_is_built_once_for_all_candidates(
         return Relabeled()
 
     def growing(
-        data: object, target: object, one: Candidate, blocks: object, tuning: object = None
+        data: object,
+        target: object,
+        one: Candidate,
+        blocks: object,
+        tuning: object = None,
+        columns: object = None,
     ) -> fit.Grown:
         grown.append((getattr(target, "name", ""), one))
         return fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
@@ -737,6 +742,7 @@ def test_the_run_reads_the_profiles_by_default(
         wanted: Sequence[Candidate],
         compared: object = None,
         tuning: object = None,
+        profiles: object = None,
     ) -> fit.Fitted:
         handed.append(climate_source)
         return _fitted(1.0, 1.0, 1.0)
@@ -1256,7 +1262,8 @@ def test_a_compared_forest_is_read_like_the_serving_side() -> None:
     """**登録簿で引き、成果物を照合して読む**。列の名前は「森 版」。"""
     loaded = fit.load_compared(_models(body=lightgbm_artifact.to_bytes(ARTIFACT)), (OLD,))
     assert list(loaded) == [COMPARED]
-    assert set(loaded[COMPARED]) == set(ARTIFACT.forests)
+    assert set(loaded[COMPARED].forests) == set(ARTIFACT.forests)
+    assert loaded[COMPARED].feature_set == feature_sets.V4, "森が見る列の並びも持ち帰る"
     assert fit.load_compared(_models(), ()) == {}, "頼まれなければ何も読まない"
 
 
@@ -1297,7 +1304,12 @@ def test_a_compared_forest_is_measured_on_the_same_rows(
     monkeypatch.setattr(fit, "grow", lambda *args: same)
     monkeypatch.setattr(fit, "dataset_for", lambda *args: Unbinned())
     fitted = fit.fit_and_score(
-        opened, samples, split, FromSamples(), (CANDIDATE,), {COMPARED: ARTIFACT.forests}
+        opened,
+        samples,
+        split,
+        FromSamples(),
+        (CANDIDATE,),
+        {COMPARED: fit.ComparedForest(ARTIFACT.forests, feature_sets.V4)},
     )
     assert COMPARED in fitted.outcome.models
     assert fitted.compared == (COMPARED,)

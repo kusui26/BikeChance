@@ -243,7 +243,12 @@ def test_a_local_run_writes_the_predictions_and_the_memory_trace(
         "purge": [DAYS[-2].isoformat()],
         "evaluate": [DAYS[-1].isoformat()],
     }
-    assert facts["tuning"] == {"seed": 5, "col_wise": False, "thin": None}
+    assert facts["tuning"] == {
+        "seed": 5,
+        "col_wise": False,
+        "added_monotone": True,
+        "thin": None,
+    }
     software = facts["software"]
     assert isinstance(software, dict)
     assert set(software) >= {"python", "lightgbm", "numpy", "pyarrow"}
