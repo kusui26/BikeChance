@@ -11,7 +11,7 @@
 - **構成（Vercel Pro と Supabase Pro の 2 つに集約）**
   - **Vercel Pro**（1 プロジェクト、Services、東京 `hnd1`）：`apps/web` = Next.js（公開 API `/v1`、Cron ジョブ `/api/jobs/*`（毎分収集・属性同期・天気・日次の枠を起こす）、スマホ Web）、`apps/ml` = FastAPI + LightGBM（`/ml/infer` 5 分毎推論、`/ml/compact` 毎時 Parquet 化、`/ml/evaluate` 日次評価、`/ml/profiles`）。スケジューラは **Vercel Cron**。
   - **Supabase Pro**（東京）：Postgres（配列形式スナップショット・最新状態・予測・ログ）、Storage（生 gzip JSON＝一次ソース、Parquet、モデル、予測ログ）、pg_cron（保守・ウォッチドッグ・SQL 監視→Webhook）、Edge Function は **バックアップ収集器のみ**。
-  - **GitHub Actions**：CI、週次再学習、週次 Drive ミラー。**Colab Pro+**：実験。**iOS**：SwiftUI + MapKit、最小 iOS 26。
+  - **GitHub Actions**：CI、週次再学習、週次 Drive ミラー。**Colab Pro+**：実験と、入賞の森の当てはめ（D-56。秘密は置かず、手元で登録し、Actions で測り直す）。**iOS**：SwiftUI + MapKit、最小 iOS 26。
 - **リポジトリ**：pnpm モノレポ。`apps/web`・`apps/ml`・`apps/ios`・`packages/shared`（Zod スキーマ・型・定数）・`packages/gbfs-core`（収集の純粋関数、Node/Deno 共用）・`supabase/`（migrations・functions・seed）・`fixtures/gbfs/`（実データの縮約サンプル）・`docs/`。ルートの `vercel.json` に services / rewrites / crons。
 - **ロードマップ**：W1（〜9/11）収集を本番稼働 → W4 ベースライン予測を地図に → W6 LightGBM v1 → W7 TestFlight → W12（11/27）App Store 申請。学習に使えるデータは収集開始日以降しか存在しない。
 
