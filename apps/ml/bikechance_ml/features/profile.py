@@ -69,6 +69,9 @@ PROFILE_SET: Final[str] = "p0"
 #: 出力ファイルの名前。パスは `grid.profile_path` が組み立てる。
 DAILY_NAME: Final[str] = "daily"
 PROFILE_NAME: Final[str] = "profile"
+#: **84 日の表**（v5 の LG の列が引く。E4、開発プランの D-54）。列・並び・書き方は `profile` と
+#: 同じで、窓の長さ（`long_profile.LONG_PROFILE_DAYS`）だけが違う。作るのは `jobs/build_profiles.py`
+LONG_NAME: Final[str] = "long"
 
 #: セルを決める鍵。
 KEY_COLUMNS: Final[tuple[str, ...]] = ("system_id", "station_id", "dow_type", "slot15")
@@ -94,7 +97,10 @@ ROW_GROUP_KEY: Final[tuple[str, ...]] = PROFILE_ORDER[:2]
 #: 何台出たか」ではない——**`n` で割れば「この時間帯の 1 時間あたりの流量」**になり、
 #: 開発プラン §6.3 の `prof_rentals_per_hour` がそれである。**名前で単位が分かるようにする。**
 SUM_TYPES: Final[dict[str, pa.DataType]] = {
-    # 1 日は最大 3、28 日でも 84。**窓を延ばすなら型を見直す**
+    # 1 日は最大 3、28 日でも 84。**窓を延ばすなら型を見直す**——84 日の表（`LONG_NAME`）でも
+    # 252 と日数 84 で int16 に収まる（E4 で見直した。本番の 09-26〜12-18 の 84 日で、`n` の
+    # 最大 171・日数の最大 57・`sum_bikes_sq` の最大 169 万。int32 の和にも十分な余白がある）。
+    # **足し込みの型変換は溢れたら止まる**（`_fold` の `cast` は安全な変換）ので、黙って回らない
     "n": pa.int16(),
     "n_suspended": pa.int16(),
     "n_bike_ok": pa.int16(),

@@ -58,6 +58,18 @@
 
     ./.venv/bin/python -m bikechance_ml.jobs.build_profiles \\
         --date 2026-09-23 --from-dailies --compare
+
+**`--long` は 84 日の表を作る**（E4、開発プランの D-54。v5 の森の LG の列が引く）。
+
+    profiles/date=YYYY-MM-DD/long.parquet      ← 直近 84 日の累計（並び・書き方は profile と同じ）
+
+**毎時の観測は読まない**——置いてある表だけから作る。`long(D) = long(D-1) + daily(D) - daily(D-84)`
+と転がし、**前日の版が無ければ日次を 84 日足す**（最初の版と、作れなかった日の翌日。`daily.parquet`
+は消さないので、穴は残らない）。**当日の `daily.parquet` が無ければ作らない**（28 日の表の段が先。
+足さずに置くと、84 日後に足していない日を引く）。記録は `build_long_profiles`、掃除（`--long
+--prune`。28 日の表と同じ 35 日）は `prune_long_profiles`。`--from-dailies [--compare]` も使える。
+
+    ./.venv/bin/python -m bikechance_ml.jobs.build_profiles --long --upload
 """
 
 import argparse
@@ -77,6 +89,7 @@ from bikechance_ml.baselines import climatology
 from bikechance_ml.config import read_storage_config
 from bikechance_ml.features import profile
 from bikechance_ml.features.grid import jst_yesterday, parquet_hours, profile_path
+from bikechance_ml.features.long_profile import LONG_PROFILE_DAYS
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
 from bikechance_ml.jobs import recording
 from bikechance_ml.jobs.build_features import (
@@ -116,6 +129,17 @@ PRUNE_MISSING_STREAK: Final[int] = 3
 #: 「プロファイルを作れなかった」と混ざらないように。失敗は `job_failed:prune_profiles` で鳴る。
 PRUNE_JOB_NAME: Final[str] = "prune_profiles"
 
+#: 84 日の表を作る回の `job_runs` の名前（E4）。**28 日の表（`build_profiles`）とは分ける**——
+#: 84 日の表が落ちても「28 日の表を作れなかった」と混ざらず、日次の枠を起こす仕事
+#: （`/api/jobs/daily-dispatch`。読むのは `build_profiles` の `ok`）も起こし直さない。失敗は
+#: `job_failed:build_long_profiles` で鳴る（`check_jobs_failed` は `monitored_jobs` に無い名前も
+#: 見る）。**来なかった日を鳴らす行（`monitored_jobs`）は足していない**（翌日の回が日次を足して
+#: 取り返す）。
+LONG_JOB_NAME: Final[str] = "build_long_profiles"
+
+#: 古い 84 日の表を消す回の `job_runs` の名前（E4。28 日の表の `prune_profiles` と分ける）。
+LONG_PRUNE_JOB_NAME: Final[str] = "prune_long_profiles"
+
 #: `profile_path` の頭（`features/grid.py`）。**一覧はこの 1 階層を並べる。**
 PROFILES_PREFIX: Final[str] = "profiles/"
 
@@ -137,6 +161,33 @@ DELTA_ENCODED: Final[Mapping[str, str]] = {"station_id": "DELTA_BYTE_ARRAY"}
 #: 3,744 個（288 行群 × 13 列）の断片ごとにフッタを太らせる——配信は周期ごとにフッタを
 #: 読むので、そのまま下りになる（フッタ 359 → 263 KB。所見 204）。
 STATISTICS_COLUMNS: Final[tuple[str, ...]] = profile.ROW_GROUP_KEY
+
+
+@dataclass(frozen=True)
+class Cumulative:
+    """日次を窓で足した表の種類。**28 日の `profile` と 84 日の `long`**（E4。開発プランの D-54）。
+
+    並び・書き方（`profile_bytes`）・保持（`PROFILE_KEEP_DAYS`）は同じで、違うのは窓の長さと
+    名前と記録の名前だけ。**`daily.parquet` はどちらの源でもあり、消さない。**
+    """
+
+    #: ファイルの名前（`profiles/date=D/<name>.parquet`）
+    name: str
+    #: 窓の日数（`D - days + 1 … D`）
+    days: int
+    #: 作る回・消す回の `job_runs` の名前
+    job_name: str
+    prune_job_name: str
+
+
+#: 28 日の表（`profile.parquet`。推論の `prof_*` と B2 が引く）。
+SHORT: Final[Cumulative] = Cumulative(
+    profile.PROFILE_NAME, profile.PROFILE_DAYS, JOB_NAME, PRUNE_JOB_NAME
+)
+#: 84 日の表（`long.parquet`。v5 の LG の列が引く。E4）。
+LONG: Final[Cumulative] = Cumulative(
+    profile.LONG_NAME, LONG_PROFILE_DAYS, LONG_JOB_NAME, LONG_PRUNE_JOB_NAME
+)
 
 
 class ProfilesPort(ReadsStorage, Protocol):
@@ -208,9 +259,9 @@ def profile_bytes(table: pa.Table) -> bytes:
     return bytes(sink.getvalue())
 
 
-def profile_exists(source: ListsObjects, day: date) -> bool:
-    """その日の `profile.parquet` が Storage に在るか。**一覧で確かめる**（`list_objects`）。"""
-    folder, _, name = profile_path(day, profile.PROFILE_NAME).rpartition("/")
+def profile_exists(source: ListsObjects, day: date, table: Cumulative = SHORT) -> bool:
+    """その日の `profile.parquet`（`long` なら `long.parquet`）が在るか。**一覧で確かめる**。"""
+    folder, _, name = profile_path(day, table.name).rpartition("/")
     return name in source.list_objects(PARQUET_BUCKET, f"{folder}/", EXISTS_LIST_LIMIT)
 
 
@@ -302,13 +353,13 @@ class Summed:
         return profile_bytes(self.profile)
 
 
-def window_days(day: date) -> tuple[date, ...]:
-    """`profile(day)` に入る日（`day - 27 … day`）。**転がしの窓と同じ**（`PROFILE_DAYS`）。"""
-    return tuple(day - _ONE_DAY * back for back in range(profile.PROFILE_DAYS - 1, -1, -1))
+def window_days(day: date, days: int = profile.PROFILE_DAYS) -> tuple[date, ...]:
+    """`profile(day)` に入る日（`day - 27 … day`）。**転がしの窓と同じ**（84 日の表は 84）。"""
+    return tuple(day - _ONE_DAY * back for back in range(days - 1, -1, -1))
 
 
-def sum_from_dailies(source: ReadsStorage, day: date) -> Summed:
-    """**置いてある `daily` だけから** `profile(day)` を作り直す。毎時の観測は読まない。
+def sum_from_dailies(source: ReadsStorage, day: date, days: int = profile.PROFILE_DAYS) -> Summed:
+    """**置いてある `daily` だけから** `profile(day)` を作り直す（`days=84` なら 84 日の表）。
 
     **無い日は飛ばす**（転がしと同じ。収集を始める前の日には `daily` が無い）。足した日は
     `days` に残るので、窓に穴があれば数で分かる。**読んだそばから畳む**（`sum_dailies` に
@@ -317,7 +368,7 @@ def sum_from_dailies(source: ReadsStorage, day: date) -> Summed:
     found: list[date] = []
 
     def dailies() -> Iterator[pa.Table]:
-        for one in window_days(day):
+        for one in window_days(day, days):
             table = read_profile_table(source, one, profile.DAILY_NAME, profile.DAILY_SCHEMA)
             if table is not None:
                 found.append(one)
@@ -327,8 +378,10 @@ def sum_from_dailies(source: ReadsStorage, day: date) -> Summed:
     return Summed(profile=summed, days=tuple(found))
 
 
-def compare_with_stored(source: ReadsStorage, day: date, summed: Summed) -> dict[str, object]:
-    """作り直した版を、**置いてある `profile.parquet` とバイト単位で**突き合わせる。
+def compare_with_stored(
+    source: ReadsStorage, day: date, summed: Summed, table: Cumulative = SHORT
+) -> dict[str, object]:
+    """作り直した版を、**置いてある `profile.parquet`（`long.parquet`）とバイト単位で**比べる。
 
     **読み直した表どうしではなく、置いてあるバイト列そのもの**と比べる——同じ表から
     同じバイト列が出ること（`profile_bytes`）まで含めて確かめるためである。
@@ -336,7 +389,7 @@ def compare_with_stored(source: ReadsStorage, day: date, summed: Summed) -> dict
     **比べられるのは契約 28 の書き方で置いた版だけ**（W6 の PR C のマージの後に作った日から）。
     それより前の版は、中身が同じでも並びと書き方が違うので一致しない。
     """
-    stored = source.download(PARQUET_BUCKET, profile_path(day, profile.PROFILE_NAME))
+    stored = source.download(PARQUET_BUCKET, profile_path(day, table.name))
     body = summed.body()
     return {
         "identical": stored is not None and stored == body,
@@ -393,8 +446,11 @@ def days_to_prune(folders: Sequence[str], day: date) -> tuple[date, ...]:
     return tuple(sorted(found))
 
 
-def find_profiles(source: ListsObjects, due: Sequence[date]) -> tuple[tuple[date, ...], int]:
-    """消してよい日のうち、**`profile.parquet` がまだ在る日**（古い順）と、確かめた日の数。
+def find_profiles(
+    source: ListsObjects, due: Sequence[date], table: Cumulative = SHORT
+) -> tuple[tuple[date, ...], int]:
+    """消してよい日のうち、**`profile.parquet`（`long` なら `long.parquet`）がまだ在る日**
+    （古い順）と、確かめた日の数。
 
     **日付の階層の名前だけでは決めない**（W8 の PR H）。階層は `daily.parquet` のために残るので、
     消し終えた日も一覧に出る——それで決めると、1 回の枠を消し終えた日に使い切り、何も消えない
@@ -408,32 +464,41 @@ def find_profiles(source: ListsObjects, due: Sequence[date]) -> tuple[tuple[date
         if missing_streak >= PRUNE_MISSING_STREAK:
             break
         checked += 1
-        present = profile_exists(source, one)
+        present = profile_exists(source, one, table)
         found += [one] if present else []
         missing_streak = 0 if present else missing_streak + 1
     return tuple(sorted(found)), checked
 
 
 def prune_profiles(
-    source: PrunesProfiles, day: date, *, limit: int = PRUNE_MAX_PER_RUN, dry_run: bool = False
+    source: PrunesProfiles,
+    day: date,
+    *,
+    limit: int = PRUNE_MAX_PER_RUN,
+    dry_run: bool = False,
+    table: Cumulative = SHORT,
 ) -> Pruned:
-    """古い `profile.parquet` を**古い順に `limit` 個まで**消す。**`daily.parquet` には触らない。**
+    """古い `profile.parquet`（`long` なら `long.parquet`）を**古い順に `limit` 個まで**消す。
+    **`daily.parquet` には触らない。**
 
     消す名前は日付から組み立てる（`profile_path`）——一覧に出た名前をそのまま消さないので、
     `daily.parquet` や形の違う名前が紛れ込む道が無い。**消すのはまだ在ると確かめた日だけ。**
     """
     folders = source.list_objects(PARQUET_BUCKET, PROFILES_PREFIX, PROFILES_LIST_LIMIT)
-    found, checked = find_profiles(source, days_to_prune(folders, day))
-    targets = tuple(profile_path(one, profile.PROFILE_NAME) for one in found[:limit])
+    found, checked = find_profiles(source, days_to_prune(folders, day), table)
+    targets = tuple(profile_path(one, table.name) for one in found[:limit])
     removed = () if dry_run or not targets else source.remove_objects(PARQUET_BUCKET, targets)
     return Pruned(day=day, found=found, checked=checked, targets=targets, removed=removed)
 
 
-def prune_and_record(source: PrunesProfiles, day: date, limit: int) -> Pruned:
-    """消して、`job_runs` の `prune_profiles` に記録する。**失敗も記録してから投げ直す。**"""
-    run_id = recording.started_quietly(source, PRUNE_JOB_NAME)
+def prune_and_record(
+    source: PrunesProfiles, day: date, limit: int, table: Cumulative = SHORT
+) -> Pruned:
+    """消して、`job_runs` の `prune_profiles`（`long` なら `prune_long_profiles`）に記録する。
+    **失敗も記録してから投げ直す。**"""
+    run_id = recording.started_quietly(source, table.prune_job_name)
     try:
-        pruned = prune_profiles(source, day, limit=limit)
+        pruned = prune_profiles(source, day, limit=limit, table=table)
     except Exception as cause:
         recording.record_quietly(
             source, run_id, "failed", {"date": day.isoformat(), "error": type(cause).__name__}
@@ -441,6 +506,83 @@ def prune_and_record(source: PrunesProfiles, day: date, limit: int) -> Pruned:
         raise
     recording.record_quietly(source, run_id, "ok", pruned.summary())
     return pruned
+
+
+# ── 84 日の表（E4。開発プランの D-54）──────────────────────────
+class MissingDailyError(RuntimeError):
+    """その日の `daily.parquet` が無い。**84 日の表は置いてある日次からしか作らない**。"""
+
+
+@dataclass(frozen=True)
+class LongMade:
+    """作った 84 日の表（**置くバイト列**）と要約。表そのものは持たない（約 650 万行）。"""
+
+    body: bytes
+    summary: dict[str, object]
+
+
+def build_long(source: ReadsStorage, day: date) -> LongMade:
+    """`long(D) = long(D-1) + daily(D) - daily(D-84)`。**前日の版が無ければ日次を 84 日足す。**
+
+    読むのは置いてある表だけ（毎時の観測は読まない）。前日の版が無いのは、最初の版と、作れ
+    なかった日の翌日——**どちらも日次から作り直すので穴が残らない**（`daily.parquet` は消さない）。
+    転がすのは 3 ファイルで 11 秒、足すのは 84 ファイルで 10 分（手元の 8 GB の Mac、本番の
+    日次の 12-18 の版。表は 649 万セル・48.4 MB、山はどちらも 6.1〜6.5 GB）。
+    **当日の日次が無ければ作らない**：足さずに置くと、84 日後に足していない日を引くことになる。
+    **確かめるのは最初に**（足す日に、84 ファイルを読んでから止まらない）。
+    """
+    today = read_profile_table(source, day, profile.DAILY_NAME, profile.DAILY_SCHEMA)
+    if today is None:
+        raise MissingDailyError(f"{day} の daily.parquet が無い（28 日の表の段が先）")
+    previous = read_profile_table(source, day - _ONE_DAY, LONG.name, profile.PROFILE_SCHEMA)
+    if previous is None:
+        return _summed_long(source, day)
+    expired_day = day - _ONE_DAY * LONG.days
+    expired = read_profile_table(source, expired_day, profile.DAILY_NAME, profile.DAILY_SCHEMA)
+    rolled = profile.roll(previous, today, expired)
+    carried = {"carried": True, "expired": expired_day.isoformat() if expired is not None else None}
+    return LongMade(profile_bytes(rolled), {**carried, **long_summary(rolled)})
+
+
+def _summed_long(source: ReadsStorage, day: date) -> LongMade:
+    """前日の版が無い日：**置いてある日次を 84 日足す**（`sum_from_dailies`。当日の日次は在る）。"""
+    summed = sum_from_dailies(source, day, LONG.days)
+    added = {"carried": False, "dailies": len(summed.days), "first_day": summed.days[0].isoformat()}
+    return LongMade(summed.body(), {**added, **long_summary(summed.profile)})
+
+
+def long_summary(table: pa.Table) -> dict[str, object]:
+    """要約：セルの数と、曜日種別ごとの日数の最大（**週末のセルが 12 日に届くか**。計画の §16.2）。
+
+    28 日の表の要約（`profile.summarize`）の「使えるセル」は 28 日の下限で数えるので、ここでは
+    出さない（LG の列に下限は無く、日数は `lg_n_days` として森に渡る）。
+    """
+    if table.num_rows == 0:
+        return {"cells": 0, "days_max": {}}
+    grouped = table.group_by(["dow_type"]).aggregate([("n_days", "max")])
+    kinds = grouped.column("dow_type").to_pylist()
+    days = grouped.column("n_days_max").to_pylist()
+    by_kind = {str(kind): int(most) for kind, most in zip(kinds, days, strict=True)}
+    return {"cells": table.num_rows, "days_max": dict(sorted(by_kind.items()))}
+
+
+def build_long_and_upload(source: ProfilesPort, day: date) -> LongMade:
+    """作って置き、`job_runs` の `build_long_profiles` に記録する。**失敗も記録してから投げ直す。**
+
+    **同じパスに上書きする**（同じ日を何度作っても同じバイト列。転がしても足しても同じ表になる）。
+    """
+    run_id = recording.started_quietly(source, LONG.job_name)
+    try:
+        made = build_long(source, day)
+        source.upload_parquet(profile_path(day, LONG.name), made.body)
+    except Exception as cause:
+        recording.record_quietly(
+            source, run_id, "failed", {"date": day.isoformat(), "error": type(cause).__name__}
+        )
+        raise
+    detail = {"ok": True, "date": day.isoformat(), **made.summary, "bytes": len(made.body)}
+    recording.record_quietly(source, run_id, "ok", detail)
+    return made
 
 
 # ── 実行 ──────────────────────────────────────────────────────
@@ -481,6 +623,14 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=None,
         help=f"--prune で 1 回に消す数の上限（既定 {PRUNE_MAX_PER_RUN}）",
     )
+    parser.add_argument(
+        "--long",
+        action="store_true",
+        help=(
+            f"{LONG_PROFILE_DAYS} 日の表（long.parquet）を作る。毎時の観測は読まず、置いてある"
+            " daily から転がす（前日の版が無ければ足す）。--from-dailies・--prune とも使える（E4）"
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -492,10 +642,16 @@ def run(argv: Sequence[str] | None = None) -> int:
         return 2
     yesterday = jst_yesterday(datetime.now(UTC))
     day = date.fromisoformat(args.date) if args.date else yesterday
+    table = LONG if args.long else SHORT
     if args.prune:
-        return _run_prune(args, day, yesterday)
+        return _run_prune(args, day, yesterday, table)
     if args.from_dailies:
-        return _run_from_dailies(args, day)
+        return _run_from_dailies(args, day, table)
+    return _run_long(args, day) if args.long else _run_daily(args, day)
+
+
+def _run_daily(args: argparse.Namespace, day: date) -> int:
+    """日次の表と 28 日の表の道（毎時の観測から作る）。**在れば作らない回は記録もしない。**"""
     with open_storage(read_storage_config()) as source:
         made = _build(args, source, day)
     if made is None:
@@ -511,6 +667,10 @@ def _refused(args: argparse.Namespace) -> str | None:
     pruning = _refused_pruning(args)
     if pruning is not None:
         return pruning
+    if args.long and args.cache:
+        return (
+            "--long は毎時の観測を読みません（置いてある daily から作るので --cache は要りません）"
+        )
     if args.compare and not args.from_dailies:
         return "--compare は --from-dailies と一緒に使います"
     if args.from_dailies and args.upload:
@@ -534,7 +694,7 @@ def _refused_pruning(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _run_prune(args: argparse.Namespace, day: date, yesterday: date) -> int:
+def _run_prune(args: argparse.Namespace, day: date, yesterday: date, table: Cumulative) -> int:
     """`--prune` の道。**昨日より新しい日を基準にしない**（先の日付で、残すべき版を消さない）。"""
     if day > yesterday:
         print(f"--prune の --date は昨日（{yesterday}）以前です", file=sys.stderr)
@@ -542,9 +702,9 @@ def _run_prune(args: argparse.Namespace, day: date, yesterday: date) -> int:
     limit = PRUNE_MAX_PER_RUN if args.limit is None else args.limit
     with open_storage(read_storage_config()) as source:
         pruned = (
-            prune_profiles(source, day, limit=limit, dry_run=True)
+            prune_profiles(source, day, limit=limit, dry_run=True, table=table)
             if args.dry_run
-            else prune_and_record(source, day, limit)
+            else prune_and_record(source, day, limit, table)
         )
     print(json.dumps({**pruned.summary(), "dry_run": args.dry_run}, ensure_ascii=False))
     return 0
@@ -564,25 +724,54 @@ def _build(args: argparse.Namespace, source: ProfilesPort, day: date) -> Made | 
     )
 
 
-def _run_from_dailies(args: argparse.Namespace, day: date) -> int:
+def _run_from_dailies(args: argparse.Namespace, day: date, table: Cumulative) -> int:
     """`--from-dailies` の道。**置かない**——作り直した版を置くのは掃除を入れるときに決める。"""
     with open_storage(read_storage_config()) as source:
-        summed = sum_from_dailies(source, day)
-        compared = compare_with_stored(source, day, summed) if args.compare else {}
-    if args.out:
-        directory = Path(args.out)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{profile.PROFILE_NAME}.parquet").write_bytes(summed.body())
+        summed = sum_from_dailies(source, day, table.days)
+        compared = compare_with_stored(source, day, summed, table) if args.compare else {}
+    _write_bodies(args.out, {table.name: summed.body()})
     summary = {
         "date": day.isoformat(),
         "from_dailies": True,
+        "table": table.name,
         "dailies": len(summed.days),
         "first_day": summed.days[0].isoformat() if summed.days else None,
-        **profile.summarize(summed.profile, serve_days=climatology.SERVE_DAYS),
+        **_summary_of(table, summed.profile),
         **compared,
     }
     print(json.dumps(summary, ensure_ascii=False))
     return 1 if args.compare and not compared.get("identical") else 0
+
+
+def _summary_of(table: Cumulative, built: pa.Table) -> dict[str, object]:
+    """作り直した表の要約。**28 日の表は配るセルの数**、84 日の表は日数（`long_summary`）。"""
+    if table is LONG:
+        return long_summary(built)
+    return profile.summarize(built, serve_days=climatology.SERVE_DAYS)
+
+
+def _run_long(args: argparse.Namespace, day: date) -> int:
+    """`--long` の道（E4）。**定時の回は、在れば作らず記録もしない**（28 日の表と同じ）。"""
+    with open_storage(read_storage_config()) as source:
+        made = _build_long(args, source, day)
+    if made is None:
+        skipped = {"date": day.isoformat(), "table": LONG.name, "skipped": "exists"}
+        print(json.dumps(skipped, ensure_ascii=False))
+        return 0
+    _write_bodies(args.out, {LONG.name: made.body})
+    print(
+        json.dumps(
+            {"date": day.isoformat(), "table": LONG.name, **made.summary}, ensure_ascii=False
+        )
+    )
+    return 0
+
+
+def _build_long(args: argparse.Namespace, source: ProfilesPort, day: date) -> LongMade | None:
+    """`--skip-if-exists` で在れば None。**置かない回は記録もしない**（手元の試し打ち）。"""
+    if args.skip_if_exists and profile_exists(source, day, LONG):
+        return None
+    return build_long_and_upload(source, day) if args.upload else build_long(source, day)
 
 
 def _path(value: str | None) -> Path | None:
@@ -591,11 +780,16 @@ def _path(value: str | None) -> Path | None:
 
 def _write(out: str | None, made: Made) -> None:
     """`--out` のディレクトリに 2 つ書く。**置くときと同じ名前**にする。"""
+    _write_bodies(out, made.bodies())
+
+
+def _write_bodies(out: str | None, bodies: Mapping[str, bytes]) -> None:
+    """`--out` のディレクトリに `<名前>.parquet` を書く（無ければ何もしない）。"""
     if out is None:
         return
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
-    for name, body in made.bodies().items():
+    for name, body in bodies.items():
         (directory / f"{name}.parquet").write_bytes(body)
         print(f"書き出した: {directory / f'{name}.parquet'}", file=sys.stderr)
 

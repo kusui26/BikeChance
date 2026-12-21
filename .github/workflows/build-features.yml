@@ -3,6 +3,7 @@ name: 学習サンプルとプロファイル（日次）
 # 前日ぶんの**学習サンプル**（`features/date=YYYY-MM-DD/part.parquet`）と
 # **ポートプロファイル**（`profiles/date=YYYY-MM-DD/`）を作って Storage に置き、
 # プロファイルから**ふだんの傾向**（`station_trend`。W9 の PR B、開発プランの D-47）を DB に写す。
+# 最後に **84 日の表**（`profiles/date=YYYY-MM-DD/long.parquet`。E4、開発プランの D-54）を作る。
 # W4 プラン §6.8 の PR J ＋ W5 プラン §6.2 の PR B。
 #
 # **ファイル名は `build-features.yml` のままにしてある。** GitHub は `schedule` を
@@ -46,9 +47,10 @@ name: 学習サンプルとプロファイル（日次）
 on:
   schedule:
     - cron: "0 21 * * *"
-    # **この文字列は下の「学習サンプル」と「古いプロファイルを消す」の `if:` と 1 文字も違えない**。違うと 00:40 の回が
-    # 学習サンプルまで作ろうとし、観測が当日 03:00 まで揃っていないので、欠けた版を置くか
-    # 失敗する（どちらも 06:00 の回が置き直すまで残る）
+    # **この文字列は下の「学習サンプル」「古いプロファイルを消す」「古い 84 日の表を消す」の
+    # `if:` と 1 文字も違えない**。違うと 00:40 の回が学習サンプルまで作ろうとし、観測が
+    # 当日 03:00 まで揃っていないので、欠けた版を置くか失敗する（どちらも 06:00 の回が
+    # 置き直すまで残る）
     - cron: "40 15 * * *"
   workflow_dispatch:
     inputs:
@@ -71,7 +73,10 @@ jobs:
   build:
     name: features/ と profiles/ を作って置く
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # **45 分**（E4 で 30 から延ばした）。ふだんの回は 2〜5 分だが、84 日の表を日次から作り直す回
+    # （最初の版と、作れなかった日の翌日）は 1 回 5〜10 分かかる（手元の 8 GB の Mac で 10 分）。
+    # 3 回試しても前の段ごと切られないように
+    timeout-minutes: 45
     # **ここが鍵の在り処。** `training` 環境の secrets だけがこのジョブに渡る
     environment: training
     defaults:
@@ -214,3 +219,52 @@ jobs:
           done
           echo "::error::3 回とも失敗しました。job_runs の build_trend を見てください"
           exit 1
+
+      # **84 日の表を作って置く**（E4。開発プランの D-54、計画 `docs/261219_PLAN_memory.md` の §16.4）。
+      # v5 の森の LG の列が読む（推論は E5 から）。**別の段にし、最後に置く**——学習サンプル・
+      # 28 日の表・ふだんの傾向の後で、**落ちても前の段を止めない**（計画の v0.4 の危険の表）。
+      # **28 日の表の段が通ったときだけ**：当日の `daily.parquet` がその段の書き出しで、無い日を
+      # 足さずに置くと、84 日後に足していない日を引く（`build_profiles` は当日の日次が無ければ止まる）。
+      #
+      # 前日の版（`long.parquet`）を転がし、**無ければ日次を 84 日足す**（最初の版と、作れなかった
+      # 日の翌日。`daily.parquet` は消さないので穴は残らない）。**定時の回は、在れば作らない**
+      # （`--skip-if-exists`。28 日の表と同じ）。手で起動した回は作り直す。**3 回まで試す**。
+      # 記録と失敗の警報は `job_runs` の `build_long_profiles`。**日次の枠を起こす仕事
+      # （`/api/jobs/daily-dispatch`）はこの段を待たない**（見るのは `build_profiles` の `ok`）。
+      - name: 84 日の表を作って置く
+        if: ${{ !cancelled() && steps.profiles.outcome == 'success' }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          TARGET_DATE: ${{ inputs.date }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          args=(--long --upload)
+          if [ -n "${TARGET_DATE}" ]; then
+            args+=(--date "${TARGET_DATE}")
+          fi
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            args+=(--skip-if-exists)
+          fi
+          for attempt in 1 2 3; do
+            if uv run python -m bikechance_ml.jobs.build_profiles "${args[@]}"; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              echo "::warning::${attempt} 回目が失敗しました。120 秒待って試し直します"
+              sleep 120
+            fi
+          done
+          echo "::error::3 回とも失敗しました。job_runs の build_long_profiles を見てください"
+          exit 1
+
+      # **古い 84 日の表を消す**（E4）。28 日の表と同じ作法：**00:40 の回だけ**、35 日を越えた日の
+      # `long.parquet` を古い順に 1 回 3 個まで（`daily.parquet` と `profile.parquet` には触らない）。
+      # 前の段が落ちた回は消さない（`if:` に状態の関数を書かないと `success()` が付く）。記録と失敗の
+      # 警報は `job_runs` の `prune_long_profiles`。**取り直さない**：消し残しは翌日の回が消す
+      - name: 古い 84 日の表を消す
+        if: github.event.schedule == '40 15 * * *'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: uv run python -m bikechance_ml.jobs.build_profiles --long --prune
