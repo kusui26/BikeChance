@@ -2,14 +2,17 @@
 
 **この 1 ファイルの主題は「転がして置いた表が、日次を素直に足した表と同じであること」。**
 推論（E5）はこの表から LG の列を引き、当てはめ（E2）は同じ和を日次から作り直す——どちらかが
-ずれれば、森が学んだ値と配る値が食い違う。守るのは 7 つ。
+ずれれば、森が学んだ値と配る値が食い違う。守るのは 9 つ。
 
   * **転がしても足しても、バイト単位で同じ表**（84 日の境目を越えても）
   * **当てはめが日次から作る和（`profile_days`）と、置いた表から引く値が同じ**
   * **前日の版が無ければ日次を足す**（最初の版・作れなかった日の翌日）。転がす日は 3 ファイル
+  * **あとから置いた日次は、最新の版を日次から足し直すと入る**（足し直さなければ、84 日後に
+    足していない日を引いてずれる——その危うさも固定する）
   * **当日の日次が無ければ作らない**（足さずに置くと、84 日後に足していない日を引く）
   * **成功も失敗も `build_long_profiles` に記録する**（28 日の表の `build_profiles` と混ぜない）
   * **定時の回は、在れば作らず記録もしない**（28 日の表と同じ `--skip-if-exists`）
+  * **35 日より古い日の表は置かない**（掃除の窓の外に置くと、掃除が見つけられない）
   * **掃除は `long.parquet` だけを消す**（`profile.parquet`・`daily.parquet` には触らない）
 """
 
@@ -200,6 +203,36 @@ def test_a_rebuilt_edition_continues_the_chain() -> None:
     assert job.compare_with_stored(store, last, summed, job.LONG)["identical"] is True
 
 
+def _late_daily(*, resum: bool) -> tuple[Store, date]:
+    """**日次が 1 日欠けたまま鎖を作り、後でその日次を置く**（28 日の表の段が 2 回とも落ちた日を、
+    手で埋めた）。`resum` なら最新の版を日次から足し直し、**欠けた日が窓を出るまで**転がす。"""
+    covered = _days(FIRST, LONG_PROFILE_DAYS + 12)
+    late, filled_on = covered[5], covered[20]
+    store = Store([one for one in covered if one != late])
+    for one in covered[:21]:
+        if one != late:
+            job.build_long_and_upload(store, one)
+    store.stored[profile_path(late, profile.DAILY_NAME)] = to_parquet_bytes(_daily(late))
+    if resum:
+        job.build_long_and_upload(store, filled_on, resum=True)
+    for one in covered[21:]:
+        job.build_long_and_upload(store, one)
+    assert covered[-1] > late + _ONE_DAY * LONG_PROFILE_DAYS, "欠けた日が窓を出るまで転がした"
+    return store, covered[-1]
+
+
+@pytest.mark.parametrize(("resum", "identical"), [(True, True), (False, False)])
+def test_a_daily_placed_later_enters_when_the_latest_table_is_summed_again(
+    resum: bool, identical: bool
+) -> None:
+    """**あとから置いた日次は、最新の版を日次から足し直すと入る**（その先の転がしも足した表と
+    同じ）。足し直さなければ、転がした版はその日を含まず、84 日後の転がしが足していない日を
+    引く——表は日次の和とずれたまま残る（だから手で埋めた回は足し直す。`build-features.yml`）。"""
+    store, last = _late_daily(resum=resum)
+    summed = job.sum_from_dailies(store, last, LONG_PROFILE_DAYS)
+    assert job.compare_with_stored(store, last, summed, job.LONG)["identical"] is identical
+
+
 @pytest.mark.parametrize("carried", [True, False], ids=["転がす日", "足す日"])
 def test_a_missing_daily_stops_the_build(carried: bool) -> None:
     """**当日の日次が無ければ作らない**（足さずに置くと、84 日後に足していない日を引く）。
@@ -287,9 +320,15 @@ def test_the_names_are_not_the_28_day_ones() -> None:
 
 
 # ── 入口（定時の回と同じ引数）────────────────────────────────────
-def _run(store: Store, monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
+def _run(
+    store: Store, monkeypatch: pytest.MonkeyPatch, *argv: str, yesterday: date | None = None
+) -> int:
+    """入口を Storage の代わりに `store` で回す。**`yesterday` を渡せば「昨日」をその日にする**
+    （既定の日付と、置ける日の境目。置く回の試験は日付が 2026-09 なので、時計に任せない）。"""
     monkeypatch.setattr(job, "read_storage_config", lambda: None)
     monkeypatch.setattr(job, "open_storage", lambda config: nullcontext(store))
+    if yesterday is not None:
+        monkeypatch.setattr(job, "jst_yesterday", lambda now: yesterday)
     return job.run(["--long", *argv])
 
 
@@ -300,7 +339,8 @@ def test_the_scheduled_run_skips_an_existing_table(
     store, last = _rolled(2)
     store.reads.clear()
     store.started.clear()
-    assert _run(store, monkeypatch, "--date", f"{last}", "--upload", "--skip-if-exists") == 0
+    argv = ("--date", f"{last}", "--upload", "--skip-if-exists")
+    assert _run(store, monkeypatch, *argv, yesterday=last) == 0
     assert (store.reads, store.started) == ([], [])
     assert '"skipped": "exists"' in capsys.readouterr().out
 
@@ -309,9 +349,47 @@ def test_the_scheduled_run_builds_a_missing_table(monkeypatch: pytest.MonkeyPatc
     """**28 日の表が在っても、84 日の表が無ければ作る**（見るのは `long.parquet` の有無）。"""
     store = Store(_days(FIRST, 2))
     store.stored[profile_path(FIRST, profile.PROFILE_NAME)] = b"28 days"
-    assert _run(store, monkeypatch, "--date", f"{FIRST}", "--upload", "--skip-if-exists") == 0
+    argv = ("--date", f"{FIRST}", "--upload", "--skip-if-exists")
+    assert _run(store, monkeypatch, *argv, yesterday=FIRST) == 0
     assert list(store.uploads) == [_long_path(FIRST)]
     assert store.started == [job.LONG_JOB_NAME]
+
+
+def test_a_dated_run_sums_yesterday_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**日付を指定した Actions の回の 84 日の段**（`--from-dailies --upload`。日付は昨日）：
+    前日の版を読まずに日次を足し直して置き、記録に `from_dailies` を残す。"""
+    store, last = _rolled(LONG_PROFILE_DAYS + 3)
+    store.stored[_long_path(last)] = store.stored[_long_path(last - _ONE_DAY)]
+    store.started.clear()
+    store.reads.clear()
+    assert _run(store, monkeypatch, "--from-dailies", "--upload", yesterday=last) == 0
+    assert _long_path(last - _ONE_DAY) not in store.reads, "前日の版は読まない"
+    summed = job.sum_from_dailies(store, last, LONG_PROFILE_DAYS)
+    assert job.compare_with_stored(store, last, summed, job.LONG)["identical"] is True
+    [(_, status, detail)] = store.finished[-1:]
+    assert (status, detail["from_dailies"], detail["carried"]) == ("ok", True, False)
+    assert store.started == [job.LONG_JOB_NAME]
+    assert '"from_dailies": true' in capsys.readouterr().out
+
+
+def test_an_old_table_is_not_placed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**35 日より古い日の表は置かない**（掃除は新しい日から確かめ、無い日が続くと打ち切るので、
+    窓の外に置いた表は見つけられず残り続ける）。**窓の中の日と、書き出すだけの回は作る。**"""
+    store = Store(_days(FIRST, 5))
+    yesterday = FIRST + _ONE_DAY * (job.PROFILE_KEEP_DAYS + 2)
+    cutoff = job.prune_cutoff(yesterday)
+    assert _run(store, monkeypatch, "--date", f"{cutoff}", "--upload", yesterday=yesterday) == 2
+    assert (store.reads, store.uploads) == ([], {})
+    assert "掃除の窓" in capsys.readouterr().err
+    assert _run(store, monkeypatch, "--date", f"{cutoff}", yesterday=yesterday) == 0
+    assert store.uploads == {}
+    inside = cutoff + _ONE_DAY
+    assert _run(store, monkeypatch, "--date", f"{inside}", "--upload", yesterday=yesterday) == 0
+    assert list(store.uploads) == [_long_path(inside)]
 
 
 def test_from_dailies_compares_the_long_table(
@@ -331,7 +409,10 @@ def test_from_dailies_compares_the_long_table(
     "argv",
     [
         pytest.param(["--cache", "x"], id="毎時の観測を読まない"),
-        pytest.param(["--from-dailies", "--upload"], id="作り直した版は置かない"),
+        pytest.param(["--from-dailies", "--upload", "--compare"], id="足し直す回は比べない"),
+        pytest.param(
+            ["--from-dailies", "--upload", "--skip-if-exists"], id="足し直す回は在っても作る"
+        ),
         pytest.param(["--compare"], id="比べるのは作り直したときだけ"),
         pytest.param(["--skip-if-exists"], id="在れば作らないのは置く回"),
         pytest.param(["--prune", "--upload"], id="消す回は作らない"),
@@ -341,6 +422,14 @@ def test_from_dailies_compares_the_long_table(
 def test_a_wrong_combination_is_refused(argv: list[str]) -> None:
     """**Storage を開く前に止める**（ここで Storage に触れる道が無い）。"""
     assert job.run(["--long", "--date", "2026-12-18", *argv]) == 2
+
+
+def test_the_28_day_table_is_still_not_placed_from_dailies(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """**足し直して置けるのは 84 日の表だけ**（28 日の表は D-28 のまま。推論が読む表である）。"""
+    assert job.run(["--date", "2026-12-18", "--from-dailies", "--upload"]) == 2
+    assert "D-28" in capsys.readouterr().err
 
 
 # ── 掃除（28 日の表と同じ 35 日・1 回 3 個まで）──────────────────────

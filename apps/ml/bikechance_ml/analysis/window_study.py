@@ -10,9 +10,9 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
     window_study run --stage 1 --local /content/data --out <Drive>/runs --scratch /content/scratch
     window_study run --stage FG --fold F1 ...（段 F・G を折りごとに 2 つのセッションで並べる）
     window_study compare --runs <Drive>/runs --out <Drive>/summary --local /content/data
-    window_study verify --runs <Drive>/placing --only P/G1,P/FLG（写した成果物の SHA-256）
+    window_study verify --runs <Drive>/placing --only P/G4-,P/FLG-（写した成果物の SHA-256）
     window_study notebook --sha <40 桁> --repo <URL> --drive-dir <マイドライブの下> --write <.ipynb>
-    window_study placing-notebook --sha <40 桁> --repo <URL> --drive-dir <…> --only P/G1,P/FLG ...
+    window_study placing-notebook --sha <40 桁> --repo <URL> --drive-dir <…> --only P/G4-,P/FLG- ...
 
 **1 回ごとに、手元の作業場（`--scratch`）に書いてから写す。** 写し終えたら最後に `done.json` を
 書く。だから `done.json` のある回だけが「済み」で、途中で止まった回は次に走らせ直す（再開）。
@@ -644,7 +644,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     _add_compare(commands.add_parser("compare", help="済んだ回を比べ、判定を書く"))
     verify = commands.add_parser("verify", help="済んだ回の書き出しの SHA-256 を確かめる")
     verify.add_argument("--runs", required=True, help="run の --out")
-    verify.add_argument("--only", required=True, help="回を並べる（P/G1,P/FLG のように）")
+    verify.add_argument("--only", required=True, help="回を並べる（P/G4-,P/FLG- のように）")
     _add_notebook(commands.add_parser("notebook", help="Colab のノートを書く"))
     _add_placing_notebook(commands.add_parser("placing-notebook", help="置く回のノートを書く"))
     options = parser.parse_args(argv)
@@ -681,7 +681,7 @@ def _add_placing_notebook(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sha", required=True, help="固定するコードの SHA（40 桁）")
     parser.add_argument("--repo", required=True, help="clone する公開リポジトリの URL")
     parser.add_argument("--drive-dir", required=True, help="マイドライブの下の調べの場所")
-    parser.add_argument("--only", required=True, help="置く回の並び（P/G1,P/FLG のように）")
+    parser.add_argument("--only", required=True, help="置く回の並び（P/G4-,P/FLG- のように）")
     parser.add_argument("--write", required=True, help="ノートを書く場所（.ipynb）")
 
 

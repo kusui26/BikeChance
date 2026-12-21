@@ -64,12 +64,25 @@
     profiles/date=YYYY-MM-DD/long.parquet      ← 直近 84 日の累計（並び・書き方は profile と同じ）
 
 **毎時の観測は読まない**——置いてある表だけから作る。`long(D) = long(D-1) + daily(D) - daily(D-84)`
-と転がし、**前日の版が無ければ日次を 84 日足す**（最初の版と、作れなかった日の翌日。`daily.parquet`
-は消さないので、穴は残らない）。**当日の `daily.parquet` が無ければ作らない**（28 日の表の段が先。
-足さずに置くと、84 日後に足していない日を引く）。記録は `build_long_profiles`、掃除（`--long
---prune`。28 日の表と同じ 35 日）は `prune_long_profiles`。`--from-dailies [--compare]` も使える。
+と転がし、**前日の版が無ければ日次を 84 日足す**（最初の版と、作れなかった日の翌日）。**当日の
+`daily.parquet` が無ければ作らない**（28 日の表の段が先。足さずに置くと、84 日後に足していない日を
+引く）。記録は `build_long_profiles`、掃除（`--long --prune`。28 日の表と同じ 35 日）は
+`prune_long_profiles`。`--from-dailies [--compare]` も使える。
 
     ./.venv/bin/python -m bikechance_ml.jobs.build_profiles --long --upload
+
+**日次をあとから置いた・作り直したら、最新の版を日次から足し直す**（`--long --from-dailies
+--upload`。日付は既定の昨日）。転がした版は、置いた時点の日次でできている——作れなかった日 D の
+翌日の版は D を含まずに足され、その先の転がしも D を含まない。足し直さないと、84 日後の転がしが
+足していない D を引き、表が日次の和とずれたまま残る（当てはめは日次から和を作るので、森が学んだ
+値と配る値も食い違う）。**読むのは最新の版だけ**（推論は前日の版、転がしは前日の版を読む）なので、
+途中の版は直さない（35 日で消える）。日付を指定して手で回した Actions の回は、これをする
+（`.github/workflows/build-features.yml`）。
+
+    ./.venv/bin/python -m bikechance_ml.jobs.build_profiles --long --from-dailies --upload
+
+**35 日より古い日の 84 日の表は置かない**（掃除の窓の外。置くと掃除が見つけられず残り続ける。
+手元に書き出すだけなら作れる）。
 """
 
 import argparse
@@ -104,7 +117,7 @@ from bikechance_ml.jobs.snapshot_table import COMPRESSION
 #: 06:00。06:00 の回は、00:40 の回が作っていれば何もせず、記録も残さない）。
 JOB_NAME: Final[str] = "build_profiles"
 
-#: 有無を確かめるときに並べる数の上限。**その日の階層には 2 つしか無い**（`daily`・`profile`）。
+#: 有無を確かめるときに並べる数の上限。**その日の階層には 3 つしか無い**（daily・profile・long）。
 EXISTS_LIST_LIMIT: Final[int] = 10
 
 #: **`profile.parquet` を残す日数**（D-28 の ③：28 日の窓と余白）。`daily.parquet` は消さない。
@@ -521,11 +534,12 @@ class LongMade:
     summary: dict[str, object]
 
 
-def build_long(source: ReadsStorage, day: date) -> LongMade:
+def build_long(source: ReadsStorage, day: date, *, resum: bool = False) -> LongMade:
     """`long(D) = long(D-1) + daily(D) - daily(D-84)`。**前日の版が無ければ日次を 84 日足す。**
 
     読むのは置いてある表だけ（毎時の観測は読まない）。前日の版が無いのは、最初の版と、作れ
-    なかった日の翌日——**どちらも日次から作り直すので穴が残らない**（`daily.parquet` は消さない）。
+    なかった日の翌日。**転がした版は、置いた時点の日次でできている**——あとから置いた・作り
+    直した日次は入らないので、そのときは `resum` で日次から足し直す（モジュールの説明）。
     転がすのは 3 ファイルで 11 秒、足すのは 84 ファイルで 10 分（手元の 8 GB の Mac、本番の
     日次の 12-18 の版。表は 649 万セル・48.4 MB、山はどちらも 6.1〜6.5 GB）。
     **当日の日次が無ければ作らない**：足さずに置くと、84 日後に足していない日を引くことになる。
@@ -534,9 +548,13 @@ def build_long(source: ReadsStorage, day: date) -> LongMade:
     today = read_profile_table(source, day, profile.DAILY_NAME, profile.DAILY_SCHEMA)
     if today is None:
         raise MissingDailyError(f"{day} の daily.parquet が無い（28 日の表の段が先）")
-    previous = read_profile_table(source, day - _ONE_DAY, LONG.name, profile.PROFILE_SCHEMA)
+    previous = (
+        None
+        if resum
+        else read_profile_table(source, day - _ONE_DAY, LONG.name, profile.PROFILE_SCHEMA)
+    )
     if previous is None:
-        return _summed_long(source, day)
+        return _summed_long(source, day, asked=resum)
     expired_day = day - _ONE_DAY * LONG.days
     expired = read_profile_table(source, expired_day, profile.DAILY_NAME, profile.DAILY_SCHEMA)
     rolled = profile.roll(previous, today, expired)
@@ -544,11 +562,13 @@ def build_long(source: ReadsStorage, day: date) -> LongMade:
     return LongMade(profile_bytes(rolled), {**carried, **long_summary(rolled)})
 
 
-def _summed_long(source: ReadsStorage, day: date) -> LongMade:
-    """前日の版が無い日：**置いてある日次を 84 日足す**（`sum_from_dailies`。当日の日次は在る）。"""
+def _summed_long(source: ReadsStorage, day: date, *, asked: bool) -> LongMade:
+    """**置いてある日次を 84 日足す**（`sum_from_dailies`。当日の日次は在る）。前日の版が無い日と、
+    足し直しを頼まれた日（`asked`。記録に `from_dailies` が残る）。"""
     summed = sum_from_dailies(source, day, LONG.days)
     added = {"carried": False, "dailies": len(summed.days), "first_day": summed.days[0].isoformat()}
-    return LongMade(summed.body(), {**added, **long_summary(summed.profile)})
+    asked_for = {"from_dailies": True} if asked else {}
+    return LongMade(summed.body(), {**added, **asked_for, **long_summary(summed.profile)})
 
 
 def long_summary(table: pa.Table) -> dict[str, object]:
@@ -566,14 +586,15 @@ def long_summary(table: pa.Table) -> dict[str, object]:
     return {"cells": table.num_rows, "days_max": dict(sorted(by_kind.items()))}
 
 
-def build_long_and_upload(source: ProfilesPort, day: date) -> LongMade:
+def build_long_and_upload(source: ProfilesPort, day: date, *, resum: bool = False) -> LongMade:
     """作って置き、`job_runs` の `build_long_profiles` に記録する。**失敗も記録してから投げ直す。**
 
     **同じパスに上書きする**（同じ日を何度作っても同じバイト列。転がしても足しても同じ表になる）。
+    `resum` は日次から足し直して置く（日次をあとから置いた・作り直した後。`build_long`）。
     """
     run_id = recording.started_quietly(source, LONG.job_name)
     try:
-        made = build_long(source, day)
+        made = build_long(source, day, resum=resum)
         source.upload_parquet(profile_path(day, LONG.name), made.body)
     except Exception as cause:
         recording.record_quietly(
@@ -597,16 +618,36 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="その日の profile.parquet が Storage に在れば作らない（定時の回。--upload と使う）",
     )
+    _add_from_dailies(parser)
+    _add_pruning(parser)
+    parser.add_argument(
+        "--long",
+        action="store_true",
+        help=(
+            f"{LONG_PROFILE_DAYS} 日の表（long.parquet）を作る。毎時の観測は読まず、置いてある"
+            " daily から転がす（前日の版が無ければ足す）。--from-dailies・--prune とも使える（E4）"
+        ),
+    )
+    return parser.parse_args(argv)
+
+
+def _add_from_dailies(parser: argparse.ArgumentParser) -> None:
+    """日次から作り直す道（D-28。84 日の表は置ける。E4）。"""
     parser.add_argument(
         "--from-dailies",
         action="store_true",
-        help="転がさず、置いてある daily を 28 日ぶん足して作り直す（置かない）",
+        help="転がさず、置いてある daily を窓ぶん（28 日。--long なら 84 日）足して作り直す。"
+        "28 日の表は置かない。--long は --upload で置ける（日次をあとから置いた・作り直した後）",
     )
     parser.add_argument(
         "--compare",
         action="store_true",
         help="--from-dailies の結果を置いてある profile.parquet とバイト単位で比べる",
     )
+
+
+def _add_pruning(parser: argparse.ArgumentParser) -> None:
+    """古い表を消す道（D-28 の ③。W8 の PR D）。"""
     parser.add_argument(
         "--prune",
         action="store_true",
@@ -623,29 +664,20 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         default=None,
         help=f"--prune で 1 回に消す数の上限（既定 {PRUNE_MAX_PER_RUN}）",
     )
-    parser.add_argument(
-        "--long",
-        action="store_true",
-        help=(
-            f"{LONG_PROFILE_DAYS} 日の表（long.parquet）を作る。毎時の観測は読まず、置いてある"
-            " daily から転がす（前日の版が無ければ足す）。--from-dailies・--prune とも使える（E4）"
-        ),
-    )
-    return parser.parse_args(argv)
 
 
 def run(argv: Sequence[str] | None = None) -> int:
     args = _arguments(argv)
-    refused = _refused(args)
+    yesterday = jst_yesterday(datetime.now(UTC))
+    day = date.fromisoformat(args.date) if args.date else yesterday
+    refused = _refused(args) or _refused_day(args, day, yesterday)
     if refused is not None:
         print(refused, file=sys.stderr)
         return 2
-    yesterday = jst_yesterday(datetime.now(UTC))
-    day = date.fromisoformat(args.date) if args.date else yesterday
     table = LONG if args.long else SHORT
     if args.prune:
         return _run_prune(args, day, yesterday, table)
-    if args.from_dailies:
+    if args.from_dailies and not args.upload:
         return _run_from_dailies(args, day, table)
     return _run_long(args, day) if args.long else _run_daily(args, day)
 
@@ -671,13 +703,35 @@ def _refused(args: argparse.Namespace) -> str | None:
         return (
             "--long は毎時の観測を読みません（置いてある daily から作るので --cache は要りません）"
         )
-    if args.compare and not args.from_dailies:
-        return "--compare は --from-dailies と一緒に使います"
-    if args.from_dailies and args.upload:
-        return "--from-dailies は置きません（作り直した版を置くのは掃除を入れるときに決める。D-28）"
     if args.skip_if_exists and not args.upload:
         return "--skip-if-exists は --upload と一緒に使います（置く回が、在れば作らないためのもの）"
+    return _refused_from_dailies(args)
+
+
+def _refused_from_dailies(args: argparse.Namespace) -> str | None:
+    """`--from-dailies` の組み合わせ。**置けるのは 84 日の表だけ**（28 日の表は D-28 のまま）。"""
+    if args.compare and not args.from_dailies:
+        return "--compare は --from-dailies と一緒に使います"
+    if not (args.from_dailies and args.upload):
+        return None
+    if not args.long:
+        return "--from-dailies は置きません（作り直した版を置くのは掃除を入れるときに決める。D-28）"
+    if args.compare or args.skip_if_exists:
+        return (
+            "--long --from-dailies --upload は足し直して置く回です"
+            "（--compare・--skip-if-exists とは一緒に使わない）"
+        )
     return None
+
+
+def _refused_day(args: argparse.Namespace, day: date, yesterday: date) -> str | None:
+    """**35 日より古い日の 84 日の表は置かない**（掃除の窓の外。置くと掃除が見つけられない）。"""
+    if not (args.long and args.upload) or day > prune_cutoff(yesterday):
+        return None
+    return (
+        f"{day} は掃除の窓（{PROFILE_KEEP_DAYS} 日）より古いので、84 日の表を置きません"
+        "（最新の版を作り直すなら、日付を付けずに --from-dailies --upload）"
+    )
 
 
 def _refused_pruning(args: argparse.Namespace) -> str | None:
@@ -768,10 +822,13 @@ def _run_long(args: argparse.Namespace, day: date) -> int:
 
 
 def _build_long(args: argparse.Namespace, source: ProfilesPort, day: date) -> LongMade | None:
-    """`--skip-if-exists` で在れば None。**置かない回は記録もしない**（手元の試し打ち）。"""
+    """`--skip-if-exists` で在れば None。**置かない回は記録もしない**（手元の試し打ち）。
+    `--from-dailies --upload` は日次から足し直して置く（あとから置いた日次を入れる）。"""
     if args.skip_if_exists and profile_exists(source, day, LONG):
         return None
-    return build_long_and_upload(source, day) if args.upload else build_long(source, day)
+    if not args.upload:
+        return build_long(source, day)
+    return build_long_and_upload(source, day, resum=args.from_dailies)
 
 
 def _path(value: str | None) -> Path | None:

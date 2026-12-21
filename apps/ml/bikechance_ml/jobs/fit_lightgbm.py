@@ -78,7 +78,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 import lightgbm as lgb
 import numpy as np
@@ -334,6 +334,8 @@ class Request:
     feature_set: feature_sets.FeatureSet = feature_sets.V4
     #: 当てはめずに、比べる森と B0〜B3 を測るだけ（`--score-only`。Actions の照らし。E3）
     score_only: bool = False
+    #: 測り直す回で、**登録簿と照らせなければ失敗にする森の版**（`--verify`。比べる森の 1 つ）
+    verify: str | None = None
 
     @property
     def needs_storage(self) -> bool:
@@ -351,9 +353,7 @@ def request_of(options: argparse.Namespace) -> Request:
     compared = parse_compare_forests(options.compare_forests)
     chosen_set = feature_set_of(options)
     tuning = tuning_of(options)
-    refuse_tuning_when_placing(options, tuning)
-    refuse_added_monotone_without_flow(chosen_set, tuning)
-    refuse_writing_when_scoring(options, compared, tuning)
+    refuse_combinations(options, compared, chosen_set, tuning)
     return Request(
         days=with_extra_days(_days_of(options), extra),
         eval_days=options.eval_days,
@@ -362,14 +362,7 @@ def request_of(options: argparse.Namespace) -> Request:
         chosen=chosen,
         label=options.label,
         local=Path(options.local) if options.local else None,
-        outputs=Outputs(
-            options.out,
-            options.gates,
-            options.report,
-            options.card,
-            options.predictions,
-            options.registration,
-        ),
+        outputs=outputs_of(options),
         upload=options.upload,
         register=options.register,
         from_profiles=not options.no_profile,
@@ -379,7 +372,45 @@ def request_of(options: argparse.Namespace) -> Request:
         tuning=tuning,
         feature_set=chosen_set,
         score_only=options.score_only,
+        verify=options.verify,
     )
+
+
+def outputs_of(options: argparse.Namespace) -> Outputs:
+    """書き出し先（`{version}` は版の名前に置き換わる）。"""
+    return Outputs(
+        options.out,
+        options.gates,
+        options.report,
+        options.card,
+        options.predictions,
+        options.registration,
+    )
+
+
+def refuse_combinations(
+    options: argparse.Namespace,
+    compared: Sequence[str],
+    chosen_set: feature_sets.FeatureSet,
+    tuning: Tuning,
+) -> None:
+    """作り・特徴量の版・測り直しの組み合わせ。**通らなければ `OptionError`。**"""
+    refuse_tuning_when_placing(options, tuning)
+    refuse_added_monotone_without_flow(chosen_set, tuning)
+    refuse_writing_when_scoring(options, compared, tuning)
+    refuse_unverifiable(options, compared)
+
+
+def refuse_unverifiable(options: argparse.Namespace, compared: Sequence[str]) -> None:
+    """`--verify` は**測り直す回で、比べる森の 1 つを、登録簿と**照らす（手元の回は読まない）。"""
+    if options.verify is None:
+        return
+    if not options.score_only:
+        raise OptionError("--verify は --score-only と一緒に使います（測り直す回の照らし）")
+    if options.verify not in compared:
+        raise OptionError(f"--verify の森は --compare-forests の中から選びます: {options.verify}")
+    if options.local:
+        raise OptionError("--verify は登録簿と照らします（--local の回は登録簿を読まない）")
 
 
 def refuse_writing_when_scoring(
@@ -1459,6 +1490,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     _add_candidates(parser)
     _add_outputs(parser)
     _add_escapes(parser)
+    _add_scoring(parser)
     _add_study(parser)
     return parser.parse_args(argv)
 
@@ -1535,11 +1567,21 @@ def _add_escapes(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="天気の被覆が日で違っても当てはめる（**登録簿に残る**。W4 プラン §8.5.3）",
     )
+
+
+def _add_scoring(parser: argparse.ArgumentParser) -> None:
+    """当てはめずに測り直す回（E3。`forest_scores`）。"""
     parser.add_argument(
         "--score-only",
         action="store_true",
         help="当てはめない。--compare-forests の森と B0〜B3 を検証の行で測り、検証日が同じ森は"
         "登録簿の Brier・門の表と照らす（違えば終了コード 1。E3）",
+    )
+    parser.add_argument(
+        "--verify",
+        default=None,
+        help="--score-only で、登録簿と照らせなければ終了コード 1 にする森の版"
+        "（--compare-forests の 1 つ。検証日の取り違えで、照らさずに通らないように）",
     )
 
 
@@ -1560,6 +1602,25 @@ def _add_study(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="薄めない日（YYYY-MM-DD をカンマで並べる。学習の最後の 7 日は言わなくても守る）",
     )
+    _add_monotone(parser, only)
+    parser.add_argument(
+        "--recency-half-life",
+        type=float,
+        default=None,
+        help=f"学習の行の重みに新しさの重み min(1, 2^(−(a−7)/h)) を掛ける（日。段 G の G2）{only}",
+    )
+    parser.add_argument(
+        "--num-leaves", type=int, default=None, help=f"葉の数を変える（段 G の G3）{only}"
+    )
+    parser.add_argument(
+        "--predictions",
+        default=None,
+        help="検証の行の予測を Parquet に書く（{version} は版の名前に置き換わる。森は変えない）",
+    )
+
+
+def _add_monotone(parser: argparse.ArgumentParser, only: str) -> None:
+    """版で足す列の単調制約（**指定しなければ版の既定**。`Tuning.added_monotone`）。"""
     monotone = parser.add_mutually_exclusive_group()
     monotone.add_argument(
         "--added-monotone",
@@ -1575,20 +1636,6 @@ def _add_study(parser: argparse.ArgumentParser) -> None:
         action="store_const",
         const=False,
         help=f"版で足す列（fl_exp_*）の単調制約を外す（段 F の FLG−。v5 の既定と同じ作り）{only}",
-    )
-    parser.add_argument(
-        "--recency-half-life",
-        type=float,
-        default=None,
-        help=f"学習の行の重みに新しさの重み min(1, 2^(−(a−7)/h)) を掛ける（日。段 G の G2）{only}",
-    )
-    parser.add_argument(
-        "--num-leaves", type=int, default=None, help=f"葉の数を変える（段 G の G3）{only}"
-    )
-    parser.add_argument(
-        "--predictions",
-        default=None,
-        help="検証の行の予測を Parquet に書く（{version} は版の名前に置き換わる。森は変えない）",
     )
 
 
@@ -1790,7 +1837,14 @@ def compared_tables(scored: Scored) -> list[forest_scores.Compared]:
     ]
 
 
-def recorded_of(source: SupabaseIo, version: str) -> forest_scores.Recorded | None:
+class ReadsRecords(Protocol):
+    """測り直しが登録簿から読む口（`metrics` と、置いた門の表）。`SupabaseIo` が満たす。"""
+
+    def model_metrics(self, model_version: str) -> dict[str, object] | None: ...
+    def download(self, bucket: str, path: str) -> bytes | None: ...
+
+
+def recorded_of(source: ReadsRecords, version: str) -> forest_scores.Recorded | None:
     """登録簿の `metrics` と、置いた門の表のバイト列。**登録が無ければ `None`。**"""
     metrics = source.model_metrics(version)
     if metrics is None:
@@ -1799,40 +1853,33 @@ def recorded_of(source: SupabaseIo, version: str) -> forest_scores.Recorded | No
     return forest_scores.Recorded(metrics, body)
 
 
-def score_checks(
-    tables: Sequence[forest_scores.Compared],
-    recorded: Mapping[str, forest_scores.Recorded | None],
-    outcome: harness.Outcome,
-) -> tuple[tuple[forest_scores.Check, ...], tuple[str, ...]]:
-    """照らし（**登録簿の門の表と検証日が同じ森**だけ）と、照らさなかった森の版。"""
-    checks: list[forest_scores.Check] = []
-    skipped: list[str] = []
-    for one in tables:
-        found = recorded.get(one.version)
-        if found is None or not forest_scores.same_days(found, outcome.split.evaluate):
-            skipped.append(one.version)
-            continue
-        checks.extend(forest_scores.checks_for(one, found, outcome))
-    return tuple(checks), tuple(skipped)
-
-
 def run_score_only(source: SupabaseIo | None, request: Request) -> int:
-    """測って報告書を書く。**照らした値が 1 つでも違えば 1**（手元の回は登録簿を読まない）。"""
-    scored = make_scored(source, request)
+    """測って報告書を書く。**照らした値が 1 つでも違う・照らすはずの森（`--verify`）を照らせ
+    なければ 1**（手元の回は登録簿を読まない）。"""
+    return report_scores(source, request, make_scored(source, request))
+
+
+def report_scores(source: ReadsRecords | None, request: Request, scored: Scored) -> int:
+    """登録簿と照らして報告書を書き、終了コードを返す（**登録簿が無い回は照らさない**）。"""
     tables = compared_tables(scored)
     found = (
         {} if source is None else {one.version: recorded_of(source, one.version) for one in tables}
     )
-    checks, skipped = score_checks(tables, found, scored.outcome)
-    columns = list(scored.compared)
-    text = forest_scores.render(scored.outcome, columns, checks, skipped, scored.rain)
+    examined = forest_scores.examine_all(tables, found, scored.outcome, request.verify)
+    text = forest_scores.render(scored.outcome, list(scored.compared), examined, scored.rain)
     if request.outputs.report is None:
         print(text)
     _write_text(expand(request.outputs.report, tables[0].version), text, "報告書")
-    wrong = [one for one in checks if not one.matches]
     memory_trace.mark("done")
-    print(f"測り直した森 {len(tables)}・照らした {len(checks)} 件・食い違い {len(wrong)} 件")
-    return 1 if wrong else 0
+    print(_score_summary(len(tables), examined))
+    return 1 if examined.failed else 0
+
+
+def _score_summary(forests: int, examined: forest_scores.Examined) -> str:
+    """最後の 1 行。**照らすはずの森を照らせなければ、そう書く**（0 件を一致と読ませない）。"""
+    counts = f"照らした {len(examined.checks)} 件・食い違い {len(examined.wrong)} 件"
+    missed = f"・照らすはずの森 {examined.verify} を照らせなかった" if examined.missed else ""
+    return f"測り直した森 {forests}・{counts}{missed}"
 
 
 def _load(source: SupabaseIo | None, request: Request) -> Window:

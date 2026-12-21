@@ -55,7 +55,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: "JST の暦日（YYYY-MM-DD）。空なら前日。欠けた日を埋めるときに使う"
+        description: "JST の暦日（YYYY-MM-DD）。空なら前日。欠けた日を埋めるときに使う（84 日の表は昨日の版を日次から足し直す）"
         required: false
         type: string
 
@@ -227,10 +227,17 @@ jobs:
       # 足さずに置くと、84 日後に足していない日を引く（`build_profiles` は当日の日次が無ければ止まる）。
       #
       # 前日の版（`long.parquet`）を転がし、**無ければ日次を 84 日足す**（最初の版と、作れなかった
-      # 日の翌日。`daily.parquet` は消さないので穴は残らない）。**定時の回は、在れば作らない**
-      # （`--skip-if-exists`。28 日の表と同じ）。手で起動した回は作り直す。**3 回まで試す**。
-      # 記録と失敗の警報は `job_runs` の `build_long_profiles`。**日次の枠を起こす仕事
-      # （`/api/jobs/daily-dispatch`）はこの段を待たない**（見るのは `build_profiles` の `ok`）。
+      # 日の翌日）。**定時の回は、在れば作らない**（`--skip-if-exists`。28 日の表と同じ）。手で起動
+      # した回は作り直す。**3 回まで試す**。記録と失敗の警報は `job_runs` の `build_long_profiles`。
+      # **日次の枠を起こす仕事（`/api/jobs/daily-dispatch`）はこの段を待たない**（見るのは
+      # `build_profiles` の `ok`）。
+      #
+      # **日付を指定した回は、昨日の版を日次から足し直す**（`--from-dailies`。日付は渡さない）。
+      # その回は日次をあとから置いた・作り直した回で、転がした版にはその日が入っていない——
+      # 足し直さないと、84 日後の転がしが足していない日を引き、表が日次の和とずれたまま残る。
+      # 読むのは最新の版だけなので、途中の版は直さない。**この段が落ちたら、日付を指定して
+      # もう 1 度回す**（足し直すまで、84 日の表は日次とずれる）。昨日の日次がまだ無い時刻
+      # （00:40 の回の前）に回すと落ちるので、朝に回す
       - name: 84 日の表を作って置く
         if: ${{ !cancelled() && steps.profiles.outcome == 'success' }}
         env:
@@ -241,7 +248,7 @@ jobs:
         run: |
           args=(--long --upload)
           if [ -n "${TARGET_DATE}" ]; then
-            args+=(--date "${TARGET_DATE}")
+            args+=(--from-dailies)
           fi
           if [ "${EVENT_NAME}" = "schedule" ]; then
             args+=(--skip-if-exists)

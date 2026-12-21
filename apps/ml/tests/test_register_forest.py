@@ -2,7 +2,8 @@
 
 **照らす 6 つ**（ファイル・森・門の表・本文・コード・データ）が、それぞれ 1 か所の食い違いを
 見つけること、**1 つでも違えば何も書かない**こと、置く順（森 → 門の表 → カード → 登録）を見る。
-封筒は本物の当てはめの書き出し（`fit_lightgbm.write_outputs`）から作る。
+**書く前に止まる所（配信中の名前・登録済みの版の置き換え・違う中身のカード）は、1 つも書かずに
+止まる**ことも見る。封筒は本物の当てはめの書き出し（`fit_lightgbm.write_outputs`）から作る。
 """
 
 import hashlib
@@ -29,6 +30,9 @@ from tests.test_fit_lightgbm import PRINTS, VERSION, _made
 
 #: 当てはめたコード（main に在る、変更の無い clone の SHA の代わり）。
 SHA: Final[str] = "c" * 40
+
+#: gzip の頭の後ろが壊れた deflate（読むと `zlib.error`。OSError でも ValueError でもない）。
+CORRUPT_DEFLATE: Final[bytes] = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff\xff"
 
 
 def _manifest(prints: dict[str, tuple[int, str]] | None = None) -> bytes:
@@ -176,6 +180,11 @@ def _rehashed(placed: job.Placed, artifact: bytes) -> job.Placed:
             id="門の表と組でない森",
         ),
         pytest.param(
+            lambda one: _rehashed(one, CORRUPT_DEFLATE),
+            "森を読めません: error",
+            id="壊れた deflate の森",
+        ),
+        pytest.param(
             lambda one: _with_body(one, status="active"), "本文の status が違います", id="active"
         ),
         pytest.param(
@@ -221,7 +230,7 @@ def test_code_that_is_not_on_main_is_refused(
 ) -> None:
     out, manifest = _placing(tmp_path, monkeypatch)
     problems = job.problems_of(job.read_placed(out), manifest, on_main=False)
-    assert problems == (f"当てはめたコード {SHA[:12]} が main にありません",)
+    assert problems == (f"当てはめたコード {SHA[:12]} が main にありません{job.NOT_ON_MAIN_HINT}",)
 
 
 def test_a_sample_that_differs_from_the_manifest_is_named(
@@ -277,15 +286,18 @@ def test_placing_puts_the_forest_then_the_gates_then_registers(
     assert card.read_bytes() == placed.card
 
 
+@pytest.mark.parametrize("registering", [False, True], ids=["置くだけ", "登録まで"])
 def test_a_serving_name_is_never_overwritten(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registering: bool
 ) -> None:
     """**配信中（active・shadow）の名前なら、1 つも置かない**（W6-19、契約 38）。"""
     out, _ = _placing(tmp_path, monkeypatch)
     models = FakeModels(status="active")
+    card = tmp_path / "repo" / registration.card_path_of(VERSION) if registering else None
     with pytest.raises(registry.ServingVersionError):
-        job.place(models, job.read_placed(out), None)
+        job.place(models, job.read_placed(out), card)
     assert models.calls == []
+    assert card is None or not card.exists()
 
 
 def test_a_different_card_is_not_overwritten(
@@ -298,6 +310,58 @@ def test_a_different_card_is_not_overwritten(
     with pytest.raises(job.RegisterError):
         job.write_card(placed, card)
     assert card.read_bytes() == b"another card"
+
+
+def test_a_different_card_stops_before_anything_is_placed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**カードで止まるなら、森も門の表も置かない**（当てはめ直した同じ名前の森。置いてから
+    止まると、Storage だけが新しい森になり、登録簿とカードが古い森を指したまま残る）。"""
+    out, _ = _placing(tmp_path, monkeypatch)
+    models = FakeModels(status="candidate")
+    card = tmp_path / "card.md"
+    card.write_bytes(b"the card of the first fit")
+    with pytest.raises(job.RegisterError, match="違う中身のカード"):
+        job.place(models, job.read_placed(out), card)
+    assert models.calls == []
+    assert card.read_bytes() == b"the card of the first fit"
+
+
+def test_uploading_alone_does_not_replace_a_registered_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**登録済みの版を、登録せずに置き換えない**（`--upload` だけ。登録簿と Storage がずれる）。"""
+    out, _ = _placing(tmp_path, monkeypatch)
+    models = FakeModels(status="candidate")
+    with pytest.raises(job.RegisterError, match="登録済み"):
+        job.place(models, job.read_placed(out), None)
+    assert models.calls == []
+
+
+def test_uploading_alone_places_an_unregistered_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """登録の無い版なら、`--upload` だけで森と門の表を置く（登録はしない）。"""
+    out, _ = _placing(tmp_path, monkeypatch)
+    models = FakeModels()
+    job.place(models, job.read_placed(out), None)
+    assert models.calls == [
+        ("upload", lightgbm_artifact.artifact_path(VERSION)),
+        ("upload", gate_tables.gates_path(VERSION)),
+    ]
+
+
+def test_registering_again_with_the_same_card_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """**同じ中身でやり直すのは通す**（登録の口が落ちた後に、もう 1 度回す。candidate のまま）。"""
+    out, _ = _placing(tmp_path, monkeypatch)
+    placed = job.read_placed(out)
+    card = tmp_path / "repo" / registration.card_path_of(VERSION)
+    job.place(FakeModels(), placed, card)
+    again = FakeModels(status="candidate")
+    job.place(again, placed, card)
+    assert [name for name, _ in again.calls] == ["upload", "upload", "register"]
 
 
 # ── 入り口 ────────────────────────────────────────────────────

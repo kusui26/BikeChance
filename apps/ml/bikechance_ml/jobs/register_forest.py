@@ -20,6 +20,10 @@
   6. **データ**：読んだ写しの目録が手元の目録と同じバイト列で、本文の日ごとの学習サンプルの
      SHA-256・行数が目録と一致
 
+**書く前に止まる所は、書く前に確かめる**（`refuse_before_writing`）：配信中の名前・**登録せずに
+置き換える登録済みの版**・違う中身のカード。1 つ書いてから止まると、Storage の森と登録簿と
+カードが食い違う（同じ日の当てはめ直しは同じ版の名前になり、バイト列だけが違う）。
+
 **昇格はしない。** candidate で登録するだけで、shadow・active に上げるのは人が psql から
 （CLAUDE.md §6、契約 39）。
 """
@@ -27,6 +31,7 @@
 import argparse
 import hashlib
 import sys
+import zlib
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
@@ -51,6 +56,10 @@ from bikechance_ml.models.registry import LIGHTGBM_KIND
 #: 登録できる状態（**candidate だけ**。0038 の RPC も active を弾く）。
 CANDIDATE_STATUS: Final[str] = "candidate"
 
+#: main に無いときの添え書き。**照らすのは手元の `origin/main`**（取りに行かない）ので、古ければ
+#: main に在るコードでも「無い」になる——そのときは取り直してから照らし直す。
+NOT_ON_MAIN_HINT: Final[str] = "（手元の origin/main が古いなら git fetch origin の後に照らし直す）"
+
 #: 登録できずに止まる例外（読めない・照らして違う・配信中の名前・Storage と登録簿の失敗・
 #: 秘密の欠け）。**どれも文言に秘密を含まない**（`SupabaseError` は段と状態だけ）。
 _STOPPED: Final = (
@@ -60,12 +69,16 @@ _STOPPED: Final = (
     registry.ServingVersionError,
 )
 
-#: 森を読めないときに出うる例外（gzip・JSON・欄の欠け・特徴量の作り方の食い違い）。
+#: 森・門の表を読めないときに出うる例外（gzip・壊れた deflate・文字・JSON・欄の欠けと形の違い・
+#: 特徴量の作り方の食い違い）。**Drive から来たバイト列なので、どれも「読めない」にする。**
 _UNREADABLE: Final = (
     OSError,
     EOFError,
+    zlib.error,
     ValueError,
     KeyError,
+    TypeError,
+    AttributeError,
     lightgbm_artifact.ArtifactMismatchError,
 )
 
@@ -188,9 +201,9 @@ def code_problems(envelope: registration.Envelope, on_main: bool) -> list[str]:
     """当てはめたコードが **main の歴史に在り、作業中の変更が無かった**か。"""
     if envelope.code_sha is None:
         return ["当てはめたコードの SHA がありません（素性の分からない森は登録しない）"]
-    problems = (
-        [] if on_main else [f"当てはめたコード {envelope.code_sha[:12]} が main にありません"]
-    )
+    short = envelope.code_sha[: provenance.SHORT_SHA_CHARS]
+    missing = f"当てはめたコード {short} が main にありません{NOT_ON_MAIN_HINT}"
+    problems = [] if on_main else [missing]
     if envelope.code_dirty is not False:
         problems.append("当てはめたコードに作業中の変更がありました（または分かりません）")
     return problems
@@ -252,23 +265,38 @@ def card_target(envelope: registration.Envelope, start: Path) -> Path:
     return root / registration.card_path_of(envelope.model_version)
 
 
-def write_card(placed: Placed, target: Path) -> None:
-    """カードを写す。**違う中身のカードが既に在れば止める**（黙って上書きしない）。"""
+def refuse_other_card(placed: Placed, target: Path) -> None:
+    """**違う中身のカードが既に在れば止める**（黙って上書きしない）。同じ中身なら通す（やり直し）。"""
     if target.exists() and target.read_bytes() != placed.card:
         raise RegisterError(f"違う中身のカードが既にあります: {target.name}")
+
+
+def write_card(placed: Placed, target: Path) -> None:
+    """カードを写す（**違う中身のカードには上書きしない**）。"""
+    refuse_other_card(placed, target)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(placed.card)
     print(f"モデルカードを写しました: {target}", file=sys.stderr)
 
 
-def place(storage: PlacesModels, placed: Placed, card: Path | None) -> None:
-    """**森 → 門の表 → カード → 登録の順**。置く直前に登録簿を引く。"""
+def refuse_before_writing(storage: registry.FindsModels, placed: Placed, card: Path | None) -> None:
+    """**書く前に止まる所を、書く前に確かめる**：配信中の名前（W6-19）・登録せずに置き換える
+    登録済みの版（`--upload` だけの回）・違う中身のカード。"""
     version = placed.envelope.model_version
-    pieces = (
-        (lightgbm_artifact.artifact_path(version), placed.artifact, lightgbm_artifact.CONTENT_TYPE),
-        (gate_tables.gates_path(version), placed.gates, gate_tables.CONTENT_TYPE),
-    )
-    for path, body, content_type in pieces:
+    registry.refuse_serving(storage, version)
+    if card is None and storage.find_model(version) is not None:
+        raise RegisterError(
+            f"{version} は登録済みです。置き直すなら --register と一緒に（登録簿とカードも揃える）"
+        )
+    if card is not None:
+        refuse_other_card(placed, card)
+
+
+def place(storage: PlacesModels, placed: Placed, card: Path | None) -> None:
+    """**確かめてから、森 → 門の表 → カード → 登録の順**。置く直前にも登録簿を引く。"""
+    refuse_before_writing(storage, placed, card)
+    version = placed.envelope.model_version
+    for path, body, content_type in _pieces(placed):
         registry.upload_artifact(storage, version, path, body, content_type)
     print(f"{version} の森と門の表を置きました", file=sys.stderr)
     if card is None:
@@ -276,6 +304,15 @@ def place(storage: PlacesModels, placed: Placed, card: Path | None) -> None:
     write_card(placed, card)
     storage.register_model_version(placed.envelope.body)
     print(f"{version} を candidate で登録しました（昇格はしていない）", file=sys.stderr)
+
+
+def _pieces(placed: Placed) -> tuple[tuple[str, bytes, str], ...]:
+    """置く 2 つ（場所・バイト列・種類）。**森が先**（門の表は森の SHA-256 を持つ）。"""
+    version = placed.envelope.model_version
+    return (
+        (lightgbm_artifact.artifact_path(version), placed.artifact, lightgbm_artifact.CONTENT_TYPE),
+        (gate_tables.gates_path(version), placed.gates, gate_tables.CONTENT_TYPE),
+    )
 
 
 # ── 実行 ──────────────────────────────────────────────────────

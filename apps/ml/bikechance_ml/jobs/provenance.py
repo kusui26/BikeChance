@@ -23,6 +23,9 @@ MANIFEST_NAME: Final[str] = "manifest.json"
 #: ファイルを読む塊（大きな写しでも一度に抱えない）。
 CHUNK_BYTES: Final[int] = 1 << 20
 
+#: コードの SHA を人に見せる桁（報告と食い違いの文。git の既定の短い SHA より長く取る）。
+SHORT_SHA_CHARS: Final[int] = 12
+
 
 @dataclass(frozen=True)
 class CodeState:
