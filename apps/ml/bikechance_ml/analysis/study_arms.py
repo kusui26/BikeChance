@@ -25,6 +25,13 @@ from bikechance_ml.features.grid import features_path, profile_path
 from bikechance_ml.jobs import profile_days
 from bikechance_ml.jobs.fit_baseline import DEFAULT_TRAIN_DAYS
 from bikechance_ml.jobs.window import days_between
+from bikechance_ml.models import registry
+from bikechance_ml.models.registration import (
+    ARTIFACT_FILE,
+    CARD_FILE,
+    GATES_FILE,
+    REGISTRATION_FILE,
+)
 
 #: D-49 の強い雨の夜の日（いまの森が足している日）。**薄める腕でも守る。**
 RAIN_NIGHT_DAYS: Final[tuple[date, ...]] = (date(2026, 9, 8), date(2026, 9, 20), date(2026, 9, 21))
@@ -89,6 +96,10 @@ class Fold:
 #: 入賞の森を置く回の窓（§15.1・§18.1）：学習 〜12-20、パージ 12-21、検証 12-22〜12-28。
 PLACING_FOLD: Final[str] = "P"
 
+#: 置く回の腕（段 F・G の規則で決めた作り。計画の §13・§18.1、2026-12-22）。**置く窓（P）の
+#: ほかの回は、同じ検証の行で測る比べ**（層 2。§21.7）で、門の表・カード・登録の本文を書かない。
+PLACING_ARM: Final[str] = "G4-"
+
 #: 折り（§4.1）。**R は R0 専用**（いまの森と同じ引数。検証 2 日）。**P は置く回**で、比べには
 #: 使わない（`window_study` の比べは、A0 の済んだ折りだけを読む）。
 FOLDS: Final[Mapping[str, Fold]] = {
@@ -125,8 +136,10 @@ class Arm:
     thin_keep: tuple[date, ...] = ()
     #: 特徴量の版（段 F・G。`features/feature_sets.py`）
     feature_set: str = feature_sets.V4.name
-    #: 版で足す列の単調制約（段 F の FLG− で外す）
-    added_monotone: bool = True
+    #: 版で足す列の単調制約。**`None` は版の決まり**（v5 は付けない。段 F の判定、D-54 の追記）。
+    #: 段 F・G で測った腕は、**測ったときの作りを明示する**（FLG・G1〜G5 は付け、FLG− は外した）
+    #: ——版の決まりが変わっても、同じ引数で同じ森が出るように
+    added_monotone: bool | None = None
     #: 新しさの重みの半減期（日。段 G の G2）
     recency_half_life_days: int | None = None
     #: 葉の数（段 G の G3）
@@ -171,7 +184,9 @@ _A0_ROWS: Final[Arm] = _recent_arm("A0", "", 28)
 _A1_ROWS: Final[Arm] = Arm("A1", "", start=FIRST_DAY)
 
 
-def _feature_arm(name: str, description: str, feature_set: str, *, added: bool = True) -> Arm:
+def _feature_arm(
+    name: str, description: str, feature_set: str, *, added: bool | None = None
+) -> Arm:
     """段 F の腕（§16.3）：**行は A0 のまま**、列だけを足す。"""
     return replace(
         _A0_ROWS,
@@ -180,6 +195,11 @@ def _feature_arm(name: str, description: str, feature_set: str, *, added: bool =
         feature_set=feature_set,
         added_monotone=added,
     )
+
+
+def _measured_monotone(feature_set: str) -> bool | None:
+    """段 G を測ったときの足した単調制約：**FL の族があれば付けた**（無ければ付ける列が無い）。"""
+    return True if "fl" in feature_sets.feature_set(feature_set).families else None
 
 
 def _knob_arm(
@@ -191,8 +211,13 @@ def _knob_arm(
     recency: int | None = None,
     leaves: int | None = None,
     candidate: str = CANDIDATE,
+    decided: bool = False,
 ) -> Arm:
-    """段 G の腕（§17.2）：**行は A1**、列は v5。つまみを 1 つずつ変える（G5 は組み合わせ）。"""
+    """段 G の腕（§17.2）：**行は A1**、列は v5。つまみを 1 つずつ変える（G5 は組み合わせ）。
+
+    `decided` なら、足した単調制約は**版の決まり**（段 F・G の後に足した腕）。そうでなければ
+    段 G を測ったときのまま明示する（`_measured_monotone`）。
+    """
     return replace(
         _A1_ROWS,
         name=name,
@@ -202,6 +227,7 @@ def _knob_arm(
         recency_half_life_days=recency,
         num_leaves=leaves,
         candidate=candidate,
+        added_monotone=None if decided else _measured_monotone(feature_set),
     )
 
 
@@ -232,9 +258,9 @@ ARMS: Final[Mapping[str, Arm]] = {
         _recent_arm(
             RERUN_ARM, "A0 と同じ引数（E1・E2 のコードで段 1 の A0 と同じ森か確かめる）", 28
         ),
-        _feature_arm("FL", "A0 + FL（流れ）", "v5-fl"),
+        _feature_arm("FL", "A0 + FL（流れ）", "v5-fl", added=True),
         _feature_arm("LG", "A0 + LG（84 日のプロファイル）", "v5-lg"),
-        _feature_arm("FLG", "A0 + FL + LG（v5。本命）", "v5"),
+        _feature_arm("FLG", "A0 + FL + LG（v5。本命）", "v5", added=True),
         _feature_arm("FLG-", "FLG から、足した単調制約を外す（制約の確かめ）", "v5", added=False),
         # ── 段 G（§17.2）。Q7（§15.2）は G1 と FLG を比べる ──
         _knob_arm("G1", "A1 + v5。70 本 × 0.15・葉 127（本命。ほかの腕の基準）"),
@@ -266,6 +292,20 @@ ARMS: Final[Mapping[str, Arm]] = {
             recency=RECENCY_HALF_LIFE_DAYS,
             leaves=G3_LEAVES,
             candidate=G4_CANDIDATE,
+        ),
+        # ── 段 F・G の規則で決めた作り（計画の §13・§18.1。2026-12-22）──
+        # 列は v5（FLG）、足した単調制約は外す（版の決まり）、100 本 × 0.15、行は全日
+        _knob_arm(
+            PLACING_ARM,
+            "A1 + v5（足した単調制約なし）+ 100 本 × 0.15（段 F・G の規則どおりの作り。入賞の森）",
+            candidate=G4_CANDIDATE,
+            decided=True,
+        ),
+        # 層 2（§21.7）で、100 本の効きを分けるための腕（置かない）
+        _knob_arm(
+            "G1-",
+            "A1 + v5（足した単調制約なし）。70 本 × 0.15（層 2：100 本の効きを分ける）",
+            decided=True,
         ),
     )
 }
@@ -351,7 +391,7 @@ class RunPaths:
 
     @property
     def artifact(self) -> Path:
-        return self.root / "artifact.json.gz"
+        return self.root / ARTIFACT_FILE
 
     @property
     def log(self) -> Path:
@@ -376,18 +416,24 @@ class RunPaths:
     @property
     def gates(self) -> Path:
         """門の表（**置く回だけ**）。"""
-        return self.root / "gates.json.gz"
+        return self.root / GATES_FILE
 
     @property
     def card(self) -> Path:
         """モデルカード（**置く回だけ**）。"""
-        return self.root / "card.md"
+        return self.root / CARD_FILE
+
+    @property
+    def registration(self) -> Path:
+        """登録の本文（**置く回だけ**。手元の Mac が照らしてから登録する。E3）。"""
+        return self.root / REGISTRATION_FILE
 
 
 #: どの回にも要る書き出し（無ければ落ちた回にする）。
-REQUIRED_OUTPUTS: Final[tuple[str, ...]] = ("report.md", "predictions.parquet", "artifact.json.gz")
-#: 置く回に足して要る書き出し（§18.1：門の表とモデルカード）。
-PLACING_OUTPUTS: Final[tuple[str, ...]] = ("gates.json.gz", "card.md")
+REQUIRED_OUTPUTS: Final[tuple[str, ...]] = ("report.md", "predictions.parquet", ARTIFACT_FILE)
+#: 置く回に足して要る書き出し（§18.1：門の表・モデルカード・登録の本文。E3）。**名前は手元の
+#: 登録の口（`jobs/register_forest.py`）と同じ 1 つ**（`models/registration.py`）。
+PLACING_OUTPUTS: Final[tuple[str, ...]] = (GATES_FILE, CARD_FILE, REGISTRATION_FILE)
 
 
 def required_outputs(run: Run) -> tuple[str, ...]:
@@ -395,7 +441,12 @@ def required_outputs(run: Run) -> tuple[str, ...]:
 
 
 def placing(run: Run) -> bool:
-    """**置く回か**（成果物に門の表とカードを添える。§18.1）。"""
+    """**置く回か**（成果物に門の表・カード・登録の本文を添える。§18.1）。置く窓の腕だけ。"""
+    return on_placing_rows(run) and run.arm.name == PLACING_ARM
+
+
+def on_placing_rows(run: Run) -> bool:
+    """**置く窓（P）の回か**。どれも、いまの森を同じ検証の行で測る（D-51・層 2。§21.7）。"""
     return run.fold.name == PLACING_FOLD
 
 
@@ -414,8 +465,18 @@ def fit_argv(run: Run, local: Path, paths: RunPaths) -> tuple[str, ...]:
         *("--candidates", run.arm.candidate, "--local", str(local), "--allow-mixed-weather"),
         *("--report", str(paths.report), "--predictions", str(paths.predictions)),
         *("--out", str(paths.artifact)),
-        *(("--gates", str(paths.gates), "--card", str(paths.card)) if placing(run) else ()),
+        *_placing_argv(run, paths),
     )
+
+
+def _placing_argv(run: Run, paths: RunPaths) -> list[str]:
+    """置く窓の回：**いまの森を同じ検証の行で測る**（写しの成果物から。D-51・層 2）。置く回は
+    門の表・カード・登録の本文も書く（E3）。"""
+    compared = ["--compare-forests", PRODUCTION_FOREST] if on_placing_rows(run) else []
+    if not placing(run):
+        return compared
+    written = ["--gates", str(paths.gates), "--card", str(paths.card)]
+    return [*compared, *written, "--registration", str(paths.registration)]
 
 
 def _window_argv(run: Run) -> list[str]:
@@ -440,11 +501,19 @@ def _tuning_argv(arm: Arm) -> list[str]:
 
 
 def _feature_argv(arm: Arm) -> list[str]:
-    """段 F・G の列。**v4 の腕には何も足さない**（段 1〜3 の引数は変えない）。"""
+    """段 F・G の列。**v4 の腕には何も足さない**（段 1〜3 の引数は変えない）。足した単調制約は
+    **明示した腕だけ**旗を付ける（版の決まりの腕には付けない。置ける作りのまま）。"""
     if arm.feature_set == feature_sets.V4.name:
         return []
-    added = [] if arm.added_monotone else ["--no-added-monotone"]
-    return ["--feature-set", arm.feature_set, *added]
+    return ["--feature-set", arm.feature_set, *_MONOTONE_FLAGS[arm.added_monotone]]
+
+
+#: 足した単調制約の旗（`None` は版の決まりで、旗を付けない）。
+_MONOTONE_FLAGS: Final[Mapping[bool | None, tuple[str, ...]]] = {
+    True: ("--added-monotone",),
+    False: ("--no-added-monotone",),
+    None: (),
+}
 
 
 def _knob_argv(arm: Arm) -> list[str]:
@@ -480,7 +549,8 @@ def required_paths(run: Run) -> tuple[str, ...]:
     version = [profile_path(run.fold.last_fit, profile.PROFILE_NAME)]
     days = sorted({*run.fold.recent, *added_days(run)})
     dailies = [profile_path(day, profile.DAILY_NAME) for day in days]
-    return (*samples, *version, *dailies)
+    forests = [registry.local_artifact(PRODUCTION_FOREST)] if on_placing_rows(run) else []
+    return (*samples, *version, *dailies, *forests)
 
 
 def added_days(run: Run) -> tuple[date, ...]:

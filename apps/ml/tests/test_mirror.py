@@ -19,6 +19,7 @@ from bikechance_ml.features.grid import features_path, profile_path
 from bikechance_ml.io.supabase import PARQUET_BUCKET
 from bikechance_ml.jobs import climate
 from bikechance_ml.jobs.build_features import to_parquet_bytes
+from bikechance_ml.jobs.provenance import MANIFEST_NAME
 from bikechance_ml.models import artifact as lightgbm_artifact
 from bikechance_ml.models.registry import MODEL_BUCKET
 from tests.test_model_artifact import ARTIFACT
@@ -63,7 +64,7 @@ def _wanted() -> tuple[mirror.Wanted, ...]:
 
 def _exported(tmp_path: Path, shelf: Shelf) -> mirror.Manifest:
     made = mirror.export(shelf, _wanted(), tmp_path)
-    (tmp_path / mirror.MANIFEST_NAME).write_text(mirror.to_json(made), encoding="utf-8")
+    (tmp_path / MANIFEST_NAME).write_text(mirror.to_json(made), encoding="utf-8")
     return made
 
 

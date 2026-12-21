@@ -11,7 +11,14 @@ import shlex
 from collections.abc import Sequence
 from typing import Final
 
-from bikechance_ml.analysis.study_arms import PLACING_FOLD, STAGES, Run
+from bikechance_ml.analysis.study_arms import (
+    PLACING_ARM,
+    PLACING_FOLD,
+    PRODUCTION_FOREST,
+    STAGES,
+    Run,
+    placing,
+)
 
 #: nbformat の版。
 NBFORMAT: Final[int] = 4
@@ -62,9 +69,10 @@ def notebook(
 def placing_notebook(sha: str, repo: str, drive_dir: str, runs: Sequence[Run]) -> dict[str, object]:
     """置く回のノート（付録 B・§18.1）。**4 のセルで置く回を当てはめ、5 のセルは書いたファイルを
     読み直して SHA-256 を出す。** 回は書いた順に走らせる（最初が置く森、ほかは同じ検証の行で
-    測る比べで、置かない）。
+    測る比べで、置かない。層 2・§21.7）。
 
-    登録の本文（`--registration`）と、いまの森を同じ検証の行で測ること（D-51）は E3 で足す。
+    置く森は**登録の本文（`registration.json`）**も書き、どの回も**いまの森を同じ検証の行で
+    測る**（写しの成果物から。D-51）。手元の Mac が照らしてから置く（E3・D-56）。
     """
     refuse_unpinned(sha)
     refuse_unplaceable(runs)
@@ -79,12 +87,15 @@ def placing_notebook(sha: str, repo: str, drive_dir: str, runs: Sequence[Run]) -
 
 
 def refuse_unplaceable(runs: Sequence[Run]) -> None:
-    """**置く回の窓（P）の回だけ**、1 つ以上。"""
+    """**置く回の窓（P）の回だけ**、1 つ以上。**最初は置く腕**（登録の本文を書くのはそれだけ）。"""
+    placed = f"{PLACING_FOLD}/{PLACING_ARM}"
     if not runs:
-        raise NotebookError("置く回を 1 つ以上並べます（P/G1 のように）")
+        raise NotebookError(f"置く回を 1 つ以上並べます（最初は {placed}）")
     others = [one.label for one in runs if one.fold.name != PLACING_FOLD]
     if others:
         raise NotebookError(f"置く回のノートに、置く回の窓（{PLACING_FOLD}）でない回: {others}")
+    if not placing(runs[0]):
+        raise NotebookError(f"最初は置く森の回（{placed}）です: {runs[0].label}")
 
 
 def _setup_cells(repo: str, drive_dir: str, sha: str) -> list[dict[str, object]]:
@@ -136,8 +147,10 @@ def _placing_intro(sha: str, runs: Sequence[Run]) -> str:
             f"- コードは **{sha[:12]}** に固定してある。計算はリポジトリのモジュールにある",
             f"- 置く森：**{first.label}**（{first.arm.description}）。"
             f"同じ検証の行で測る比べ（置かない）：{compared}",
-            f"- 書き出し：`$DRIVE/{PLACING_DIR}/`（成果物・門の表・モデルカード・報告書・検証の行の"
-            "予測）。済んだ回は飛ばす（`done.json`）",
+            f"- どの回も、いまの森 **{PRODUCTION_FOREST}** を同じ検証の行で測る（写しの成果物から。"
+            "D-51 の判定に使う）",
+            f"- 書き出し：`$DRIVE/{PLACING_DIR}/`（成果物・門の表・モデルカード・**登録の本文**・"
+            "報告書・検証の行の予測）。済んだ回は飛ばす（`done.json`）",
             "- **秘密は置かない。** Storage にも登録簿にも書かない。置いて登録するのは手元の Mac",
             "- 最後のセルは、Drive に写したファイルを読み直して SHA-256 を出す（手元で照らす）",
             f"- 実行環境は **高 RAM**（{MIN_RAM_GIB} GiB 以上）。足りなければ 3 つ目のセルで止まる",
@@ -159,6 +172,9 @@ def _settings_cell(settings: dict[str, str]) -> str:
 
 
 def _install_cell() -> str:
+    """固定した SHA の clone と依存。**最後に clone が手つかずか確かめる**（E3）：置く回の森は、
+    当てはめたコードに作業中の変更があると手元の登録の口が断る（`jobs/register_forest.py`）ので、
+    Colab の側で先に止める（`.venv` などは `.gitignore` が外す）。"""
     return "\n".join(
         [
             "%%bash",
@@ -170,6 +186,7 @@ def _install_cell() -> str:
             'test "$(git rev-parse HEAD)" = "$SHA"',
             "pip install --quiet uv",
             "cd apps/ml && uv sync --frozen --extra dev --python 3.12",
+            'test -z "$(git status --porcelain)" || { git status --short; exit 1; }',
         ]
     )
 

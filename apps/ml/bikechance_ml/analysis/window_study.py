@@ -23,13 +23,11 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
 """
 
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
 import platform
 import shutil
-import subprocess
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
@@ -62,9 +60,9 @@ from bikechance_ml.analysis.study_arms import (
     runs_of,
 )
 from bikechance_ml.eval import prediction_table
-from bikechance_ml.jobs import measure_fit, memory_trace
-from bikechance_ml.models.artifact import artifact_path, from_bytes
-from bikechance_ml.models.registry import MODEL_BUCKET
+from bikechance_ml.jobs import measure_fit, memory_trace, provenance
+from bikechance_ml.models import registry
+from bikechance_ml.models.artifact import from_bytes
 
 KIB_PER_GIB: Final[int] = 1024 * 1024
 #: 既定のスレッド数（Actions の標準のランナーと同じ 4。§4.7）。
@@ -76,8 +74,6 @@ DEFAULT_MIN_RAM_GIB: Final[float] = 45.0
 #: 比べの書き出し（`compare` の `--out` の下）。
 SUMMARY_MARKDOWN: Final[str] = "compare.md"
 SUMMARY_JSON: Final[str] = "compare.json"
-GIT_TIMEOUT_S: Final[float] = 10.0
-COPY_CHUNK_BYTES: Final[int] = 1 << 20
 #: 1 回の中の段（入出力の例外の記録に添える）。
 PHASE_CHECK: Final[str] = "走らせる前の確かめ"
 PHASE_FIT: Final[str] = "当てはめ"
@@ -155,19 +151,8 @@ def code_version() -> str:
 
 
 def _git(*argv: str) -> str | None:
-    """このコードの置き場で git を 1 回。**失敗したら `None`**（git が無い・リポジトリでない）。"""
-    try:
-        done = subprocess.run(
-            ["git", *argv],
-            cwd=Path(__file__).resolve().parent,
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return done.stdout.strip()
+    """このコードの置き場で git を 1 回。**失敗したら `None`**（`jobs/provenance.git`）。"""
+    return provenance.git(*argv)
 
 
 def run_env(options: argparse.Namespace) -> int:
@@ -515,7 +500,7 @@ def load_r0(runs: Path, local: Path | None) -> compare.ArtifactGap | None:
     ours = paths_of(runs, run_of(f"R/{REFERENCE_ARM}"))
     if local is None or not ours.done.exists():
         return None
-    theirs = local / MODEL_BUCKET / artifact_path(PRODUCTION_FOREST)
+    theirs = local / registry.local_artifact(PRODUCTION_FOREST)
     if not theirs.exists():
         return None
     return compare.artifact_gap(
@@ -620,14 +605,8 @@ def _recorded(entry: object) -> str | None:
 
 
 def _sha256(path: Path) -> str | None:
-    """ファイルの SHA-256。**無ければ `None`。**"""
-    if not path.is_file():
-        return None
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(COPY_CHUNK_BYTES):
-            digest.update(chunk)
-    return digest.hexdigest()
+    """ファイルの SHA-256。**無ければ `None`**（`jobs/provenance.file_sha256`）。"""
+    return provenance.file_sha256(path)
 
 
 # ── 小さな道具 ────────────────────────────────────────────────

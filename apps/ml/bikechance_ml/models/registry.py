@@ -61,6 +61,17 @@ UPLOAD_HELP: Final[str] = (
 )
 
 
+def local_path(path: str) -> str:
+    """`--local` の写しの中の、`models` の成果物のパス。**バケットの名前を頭に付ける**
+    （`gbfs-parquet` はパスのまま。`analysis/mirror.py` が同じ並びで写す）。"""
+    return f"{MODEL_BUCKET}/{path}"
+
+
+def local_artifact(model_version: str) -> str:
+    """写しの中の、森の成果物のパス（`models/lightgbm/<版>.json.gz`）。"""
+    return local_path(lightgbm.artifact_path(model_version))
+
+
 @dataclass(frozen=True)
 class Registered:
     """`model_versions` の 1 行のうち、配るのに要る分だけ。"""

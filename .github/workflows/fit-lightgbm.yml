@@ -34,6 +34,13 @@ name: LightGBM v1 を当てはめる
 # 84 日のプロファイルの列（FL・LG）を足して当てはめる。**v5 は測るだけ**（置く回・登録する回では
 # 当てはめる側が断る。推論が v5 の列を作れるのは E5 から）。v5 の森を比べる森にも渡せる。
 #
+# **`score_only`**（E3、開発プランの D-56）：**当てはめずに**、`compare_forests` の森と B0〜B3 を
+# 検証の行で測る。Colab で当てはめて手元の Mac が登録した入賞の森を、Actions の機械で測り直し、
+# **登録簿の門の表と検証日が同じ森は、Brier（6 桁）・B3 の日・門の表を登録簿と照らす**（違えば
+# 失敗）。いまの森は同じ行で測って並べるだけ（D-51。配信中の森を先に書くと、報告書の §13 の基準に
+# なる）。B3 は学習の最後の 7 暦日で当てはめるので、`days` は 7 でよい（読む日が減り、山も下がる）。
+# カードは書かず、置く・登録する・選ぶ指定は断る。
+#
 # **定時では走らせない。** `push` / `pull_request` も付けない——秘密を使うワークフローだから
 # である（D-12）。**ファイル名を変えない**（`workflow_dispatch` の登録もファイル単位）。
 on:
@@ -90,6 +97,11 @@ on:
         default: ""
       allow_mixed_weather:
         description: "天気の被覆が日で違っても当てはめる（報告書と登録簿に残る。W4 プラン §8.5.3）"
+        required: false
+        type: boolean
+        default: false
+      score_only:
+        description: "当てはめずに compare_forests の森を測り直し、検証日が同じ森は登録簿と照らす（違えば失敗。days は 7 でよい。E3）"
         required: false
         type: boolean
         default: false
@@ -172,6 +184,7 @@ jobs:
           COMPARE_FORESTS: ${{ inputs.compare_forests }}
           ALLOW_MIXED_WEATHER: ${{ inputs.allow_mixed_weather }}
           FEATURE_SET: ${{ inputs.feature_set }}
+          SCORE_ONLY: ${{ inputs.score_only }}
         run: |
           # **検証の日数は正の整数だけ**。置く回・登録する回は 2 日に限る（上の注記）
           if ! [[ "${EVAL_DAYS}" =~ ^[1-9][0-9]*$ ]]; then
@@ -182,13 +195,29 @@ jobs:
             echo "::error::置く回・登録する回は検証 2 日だけです（W6-14）。測るだけの回は upload と register を外してください"
             exit 1
           fi
+          # **測り直すだけの回**（E3）：比べる森が要り、置く・登録する・選ぶ指定は断る
+          if [ "${SCORE_ONLY}" = "true" ]; then
+            if [ "${UPLOAD}" = "true" ] || [ "${REGISTER}" = "true" ] || [ -n "${CHOOSE}" ]; then
+              echo "::error::score_only は測るだけです（upload・register・choose を外してください）"
+              exit 1
+            fi
+            if [ -z "${COMPARE_FORESTS}" ]; then
+              echo "::error::score_only には compare_forests が要ります（測り直す森）"
+              exit 1
+            fi
+          fi
           args=(
             --to "${TO_DATE}" --train-days "${TRAIN_DAYS}" --eval-days "${EVAL_DAYS}" --purge-days 1
             --candidates "${CANDIDATES}"
             --feature-set "${FEATURE_SET}"
             --report "${RUNNER_TEMP}/fit.md"
-            --card "../../docs/model_cards/{version}.md"
           )
+          # 測り直す回はカードを書かない（当てはめていない）
+          if [ "${SCORE_ONLY}" = "true" ]; then
+            args+=(--score-only)
+          else
+            args+=(--card "../../docs/model_cards/{version}.md")
+          fi
           if [ -n "${CHOOSE}" ]; then
             args+=(--choose "${CHOOSE}")
           fi

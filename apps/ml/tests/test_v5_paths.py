@@ -258,25 +258,47 @@ def test_v5_is_refused_when_placing(placing: list[str], capsys: pytest.CaptureFi
 
 
 @pytest.mark.parametrize(
-    ("flags", "refused"),
+    ("flags", "refused", "explicit"),
     [
-        (["--no-added-monotone"], True),
-        (["--no-added-monotone", "--feature-set", "v5-lg"], True),
-        (["--no-added-monotone", "--feature-set", "v5"], False),
-        (["--no-added-monotone", "--feature-set", "v5-fl"], False),
+        (["--no-added-monotone"], True, None),
+        (["--added-monotone"], True, None),
+        (["--no-added-monotone", "--feature-set", "v5-lg"], True, None),
+        (["--no-added-monotone", "--feature-set", "v5"], False, False),
+        (["--added-monotone", "--feature-set", "v5"], False, True),
+        (["--no-added-monotone", "--feature-set", "v5-fl"], False, False),
     ],
 )
-def test_dropping_the_added_constraints_needs_the_flow_family(
-    flags: list[str], refused: bool
+def test_the_added_constraints_are_stated_only_with_the_flow_family(
+    flags: list[str], refused: bool, explicit: bool | None
 ) -> None:
-    """**FL の族の無い版では何も変わらない**ので、書き間違いとして止める。"""
+    """**FL の族の無い版では何も変わらない**ので、書き間違いとして止める。明示は測るだけの作り。"""
     options = fit._arguments(_argv(Path("/tmp/x"), *flags))
     if refused:
         with pytest.raises(fit.OptionError):
             fit.request_of(options)
     else:
         request = fit.request_of(options)
-        assert not request.tuning.added_monotone and not request.tuning.is_default
+        assert request.tuning.added_monotone is explicit and not request.tuning.is_default
+
+
+def test_both_constraint_flags_are_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    """**付ける・外すを両方書いたら止める**（どちらが効くかを黙って決めない）。"""
+    with pytest.raises(SystemExit):
+        fit._arguments(_argv(Path("/tmp/x"), "--added-monotone", "--no-added-monotone"))
+    assert "not allowed with" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("v4", None), ("v5", False), ("v5-fl", True), ("v5-lg", None)],
+)
+def test_each_feature_set_decides_the_added_constraints(name: str, expected: bool | None) -> None:
+    """**版の決まり**（段 F の判定、D-54 の追記）：v5 は外し、v5-fl は付ける。"""
+    chosen = feature_sets.feature_set(name)
+    assert chosen.added_monotone is expected
+    assert fit.DEFAULT_TUNING.resolved(chosen).added_monotone is expected
+    stated = fit.Tuning(added_monotone=True)
+    assert stated.resolved(chosen) == stated, "明示した作りは版の決まりで上書きしない"
 
 
 def test_the_default_is_v4() -> None:
@@ -285,14 +307,24 @@ def test_the_default_is_v4() -> None:
 
 
 def test_the_parameters_carry_the_added_constraints() -> None:
-    """**単調制約の長さは行列の列の数**（83 列なら 83）。FLG− は足した列だけ外す。"""
+    """**単調制約の長さは行列の列の数**（83 列なら 83）。v5 の決まり（FLG−）は足した列だけ外す。"""
+    decided = fit.DEFAULT_TUNING.resolved(V5)
     for target in TARGETS:
-        params = fit.params_for(CANDIDATE, target, fit.DEFAULT_TUNING, V5_COLUMNS)
+        params = fit.params_for(CANDIDATE, target, fit.Tuning(added_monotone=True), V5_COLUMNS)
         signs = params["monotone_constraints"]
         assert isinstance(signs, list) and len(signs) == len(V5_COLUMNS) and sum(signs) == 2
-        dropped = fit.params_for(CANDIDATE, target, fit.Tuning(added_monotone=False), V5_COLUMNS)
+        dropped = fit.params_for(CANDIDATE, target, decided, V5_COLUMNS)
         kept = dropped["monotone_constraints"]
-        assert isinstance(kept, list) and sum(kept) == 1
+        assert isinstance(kept, list) and len(kept) == len(V5_COLUMNS) and sum(kept) == 1
+
+
+def test_unresolved_constraints_are_refused_on_added_columns() -> None:
+    """**版の決まりを解かずに足した列の行列へ来たら止める**（黙ってどちらかに倒さない）。"""
+    with pytest.raises(fit.UnresolvedMonotoneError):
+        fit.params_for(CANDIDATE, TARGETS[0], fit.DEFAULT_TUNING, V5_COLUMNS)
+    v4 = fit.params_for(CANDIDATE, TARGETS[0], fit.DEFAULT_TUNING, matrix.MODEL_COLUMNS)
+    signs = v4["monotone_constraints"]
+    assert isinstance(signs, list) and sum(signs) == 1, "足した列の無い行列は決まりが要らない"
 
 
 def _local_v5(tmp_path: Path) -> Path:
@@ -329,7 +361,12 @@ def test_a_v5_run_writes_a_v5_artifact(tmp_path: Path) -> None:
     assert fit.run([*argv, *extra]) == 0
     made = lightgbm_artifact.from_bytes(out.read_bytes())
     assert (made.feature_set, made.columns) == ("v5", V5_COLUMNS)
-    assert prediction_table.facts_of(pq.read_table(where))["feature_set"] == "v5"
+    assert made.params[fit.ADDED_MONOTONE_PARAM] is False, "作りを成果物に残す（E3）"
+    facts = prediction_table.facts_of(pq.read_table(where))
+    assert facts["feature_set"] == "v5"
+    tuning = facts["tuning"]
+    assert isinstance(tuning, dict)
+    assert (tuning["added_monotone"], tuning["added_monotone_explicit"]) == (False, False)
     assert "feature_set = v5" in report.read_text(encoding="utf-8")
 
 

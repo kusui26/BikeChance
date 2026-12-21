@@ -111,7 +111,7 @@ from bikechance_ml.features.arrays import Bools, Features, Float64
 from bikechance_ml.features.constants import HORIZONS_MIN
 from bikechance_ml.features.fingerprint import Fingerprint
 from bikechance_ml.io.supabase import SupabaseIo, open_storage
-from bikechance_ml.jobs import climate, memory_trace, profile_days
+from bikechance_ml.jobs import climate, forest_scores, memory_trace, profile_days, provenance
 from bikechance_ml.jobs.cards import LABEL_PATTERN, card_reference, expand
 from bikechance_ml.jobs.fit_baseline import DEFAULT_TRAIN_DAYS
 from bikechance_ml.jobs.window import (
@@ -125,7 +125,7 @@ from bikechance_ml.jobs.window import (
     samples_of,
 )
 from bikechance_ml.models import artifact as lightgbm_artifact
-from bikechance_ml.models import forest, matrix, registry, thinning
+from bikechance_ml.models import forest, matrix, registration, registry, thinning
 from bikechance_ml.models import gates as gate_tables
 from bikechance_ml.models.registry import LIGHTGBM_KIND
 
@@ -135,11 +135,14 @@ VERSION_PREFIX: Final[str] = "lgbm-v1"
 #: 既定の候補（設計どおりの 300 本・0.05。v0 と同じ森）。
 DEFAULT_CANDIDATES: Final[str] = "300:0.05"
 
+#: 葉の数の既定（開発プラン §7.2。段 G の G3 は 255 を測って採らなかった）。
+DEFAULT_LEAVES: Final[int] = 127
+
 #: ハイパーパラメータ（開発プラン §7.2 の初期値）。**学習率は候補が持つ**（契約 37）。
 #: **乱数の種を固定する**（§7.5）。
 PARAMS: Final[Mapping[str, object]] = {
     "objective": "binary",
-    "num_leaves": 127,
+    "num_leaves": DEFAULT_LEAVES,
     "min_data_in_leaf": 1000,
     "feature_fraction": 0.8,
     "bagging_fraction": 0.8,
@@ -219,8 +222,10 @@ class Tuning:
     col_wise: bool = False
     #: 学習の行の薄め方（T19・T38）
     thin: thinning.ThinSpec | None = None
-    #: 版で足す列の単調制約を入れるか（`matrix.ADDED_MONOTONE_COLUMNS`）。**外すのは段 F の FLG−**
-    added_monotone: bool = True
+    #: 版で足す列の単調制約を入れるか（`matrix.ADDED_MONOTONE_COLUMNS`）。**`None` は版の決まり**
+    #: （`FeatureSet.added_monotone`。v5 は付けない）。明示する（段 F の FLG・FLG− を測り直す）のは
+    #: 測るだけの回
+    added_monotone: bool | None = None
     #: 新しさの重みの半減期（日。段 G の G2）。**行の重みに掛けるだけ**で、行は減らさない
     #: （`recency_scales`）。`None` なら掛けない
     recency_half_life_days: float | None = None
@@ -233,7 +238,7 @@ class Tuning:
             self.seed is None
             and not self.col_wise
             and self.thin is None
-            and self.added_monotone
+            and self.added_monotone is None
             and self.recency_half_life_days is None
             and self.num_leaves is None
         )
@@ -256,15 +261,35 @@ class Tuning:
             *([f"種 {self.seed}"] if self.seed is not None else []),
             *(["force_col_wise"] if self.col_wise else []),
             *([self.thin.describe()] if self.thin is not None else []),
-            *(["足した列の単調制約なし"] if not self.added_monotone else []),
+            *([_MONOTONE_NAMES[self.added_monotone]] if self.added_monotone is not None else []),
             *([f"新しさの重み（半減期 {half:g} 日）"] if half is not None else []),
             *([f"葉 {self.num_leaves}"] if self.num_leaves is not None else []),
         ]
         return "・".join(parts) if parts else "既定"
 
+    def monotone_for(self, chosen: feature_sets.FeatureSet) -> bool | None:
+        """**この版で効く**足した列の単調制約（明示が無ければ版の決まり）。
+
+        FL の族の無い版（v4・`v5-lg`）には、付ける列が無い。
+        """
+        return chosen.added_monotone if self.added_monotone is None else self.added_monotone
+
+    def resolved(self, chosen: feature_sets.FeatureSet) -> "Tuning":
+        """**当てはめに渡す形**：足した列の単調制約を版で解いたもの（`params_for` が読む）。"""
+        return replace(self, added_monotone=self.monotone_for(chosen))
+
+
+#: 足した列の単調制約を明示したときの書き方（報告書・カード）。
+_MONOTONE_NAMES: Final[Mapping[bool, str]] = {
+    True: "足した列の単調制約あり",
+    False: "足した列の単調制約なし",
+}
 
 #: 何も変えない作り（置く回・週次の当てはめはいつもこれ）。
 DEFAULT_TUNING: Final[Tuning] = Tuning()
+
+#: 成果物の `params` に残す、足した列の単調制約の鍵（FL の族のある版だけ。`build_artifact`）。
+ADDED_MONOTONE_PARAM: Final[str] = "added_monotone"
 
 
 # ── 指定 ──────────────────────────────────────────────────────
@@ -278,6 +303,8 @@ class Outputs:
     card: str | None
     #: 検証の行の予測（Parquet。学習の窓の調べ。森は変えないので、置く回でも書ける）
     predictions: str | None = None
+    #: 登録の本文の封筒（Colab の置く回。手元の Mac が照らしてから登録する。E3・D-56）
+    registration: str | None = None
 
 
 @dataclass(frozen=True)
@@ -305,11 +332,14 @@ class Request:
     tuning: Tuning = DEFAULT_TUNING
     #: 特徴量の版（`features/feature_sets.py`）。**置けるのは v4 だけ**（E5 まで）
     feature_set: feature_sets.FeatureSet = feature_sets.V4
+    #: 当てはめずに、比べる森と B0〜B3 を測るだけ（`--score-only`。Actions の照らし。E3）
+    score_only: bool = False
 
     @property
     def needs_storage(self) -> bool:
-        """**Storage を開くか。** `--local` だけで置かず比べないなら開かない（秘密が要らない）。"""
-        return self.local is None or self.upload or bool(self.compare_forests)
+        """**Storage を開くか。** `--local` で置かないなら開かない（秘密が要らない。Colab）。
+        比べる森も、`--local` の回は写しから読む（E3）。"""
+        return self.local is None or self.upload
 
 
 def request_of(options: argparse.Namespace) -> Request:
@@ -319,11 +349,11 @@ def request_of(options: argparse.Namespace) -> Request:
     refuse_unwritable(options, chosen)
     extra = parse_extra_days(options.extra_days)
     compared = parse_compare_forests(options.compare_forests)
-    refuse_compare_locally(options, compared)
     chosen_set = feature_set_of(options)
     tuning = tuning_of(options)
     refuse_tuning_when_placing(options, tuning)
     refuse_added_monotone_without_flow(chosen_set, tuning)
+    refuse_writing_when_scoring(options, compared, tuning)
     return Request(
         days=with_extra_days(_days_of(options), extra),
         eval_days=options.eval_days,
@@ -333,7 +363,12 @@ def request_of(options: argparse.Namespace) -> Request:
         label=options.label,
         local=Path(options.local) if options.local else None,
         outputs=Outputs(
-            options.out, options.gates, options.report, options.card, options.predictions
+            options.out,
+            options.gates,
+            options.report,
+            options.card,
+            options.predictions,
+            options.registration,
         ),
         upload=options.upload,
         register=options.register,
@@ -343,7 +378,39 @@ def request_of(options: argparse.Namespace) -> Request:
         compare_forests=compared,
         tuning=tuning,
         feature_set=chosen_set,
+        score_only=options.score_only,
     )
+
+
+def refuse_writing_when_scoring(
+    options: argparse.Namespace, compared: Sequence[str], tuning: Tuning
+) -> None:
+    """**`--score-only` は測るだけ**：比べる森が要り、森を書く・置く・作りを変える指定は断る。"""
+    if not options.score_only:
+        return
+    if not compared:
+        raise OptionError("--score-only には --compare-forests が要ります（測り直す森）")
+    used = _writing_flags(options)
+    if used or not tuning.is_default:
+        named = "・".join(used) if used else tuning.describe()
+        raise OptionError(
+            f"--score-only は当てはめません（森を書く・作りを変える指定は断る）: {named}"
+        )
+
+
+def _writing_flags(options: argparse.Namespace) -> list[str]:
+    """森を書く・置く・選ぶ指定のうち、渡されたもの（`--score-only` と一緒には使わない）。"""
+    flags = {
+        "--out": options.out,
+        "--gates": options.gates,
+        "--card": options.card,
+        "--registration": options.registration,
+        "--predictions": options.predictions,
+        "--choose": options.choose,
+        "--upload": options.upload,
+        "--register": options.register,
+    }
+    return [flag for flag, value in flags.items() if value]
 
 
 def feature_set_of(options: argparse.Namespace) -> feature_sets.FeatureSet:
@@ -361,10 +428,11 @@ def feature_set_of(options: argparse.Namespace) -> feature_sets.FeatureSet:
 
 
 def refuse_added_monotone_without_flow(chosen: feature_sets.FeatureSet, tuning: Tuning) -> None:
-    """**`--no-added-monotone` は FL の族のある版だけ**（無い版では何も変わらない。書き間違い）。"""
-    if not tuning.added_monotone and "fl" not in chosen.families:
+    """**足した列の単調制約の明示は FL の族のある版だけ**（無い版では何も変わらない）。"""
+    if tuning.added_monotone is not None and chosen.added_monotone is None:
         raise OptionError(
-            f"--no-added-monotone は FL の族のある版（v5・v5-fl）で使います: {chosen.name}"
+            "--added-monotone・--no-added-monotone は FL の族のある版（v5・v5-fl）で使います: "
+            f"{chosen.name}"
         )
 
 
@@ -381,7 +449,7 @@ def tuning_of(options: argparse.Namespace) -> Tuning:
         seed=options.seed,
         col_wise=options.col_wise,
         thin=thin,
-        added_monotone=not options.no_added_monotone,
+        added_monotone=options.added_monotone,
         recency_half_life_days=positive_or_none(options.recency_half_life, "--recency-half-life"),
         num_leaves=leaves_or_none(options.num_leaves),
     )
@@ -404,12 +472,15 @@ def leaves_or_none(value: int | None) -> int | None:
 def refuse_tuning_when_placing(options: argparse.Namespace, tuning: Tuning) -> None:
     """**森の作りを変える指定は、測るだけの回に限る**（§5.3 の 3・7）。
 
-    置く回で使えるようにするのは、採ると決めてから（D-53 の後。§6.5）。
+    **採ると決めた作りは、指定ではなく既定にする**（段 F で外すと決めた足した単調制約は v5 の
+    決まり。`FeatureSet.added_monotone`）。置く回が通るのは既定の作りだけで、決まりと違う作りを
+    明示した回は、測るだけの回である。
     """
-    if not tuning.is_default and (options.upload or options.register):
+    if not tuning.is_default and (options.upload or options.register or options.registration):
         raise OptionError(
-            "--seed・--col-wise・--thin・--no-added-monotone・--recency-half-life・--num-leaves は"
-            f"測るだけの回で使います（--upload・--register と一緒に使わない）: {tuning.describe()}"
+            "--seed・--col-wise・--thin・--added-monotone・--no-added-monotone・--recency-half-life・"
+            "--num-leaves は測るだけの回で使います"
+            f"（--upload・--register・--registration と一緒に使わない）: {tuning.describe()}"
         )
 
 
@@ -437,12 +508,32 @@ def refuse_unwritable(options: argparse.Namespace, chosen: Candidate | None) -> 
         )
     if options.register and not options.card:
         raise OptionError("--register にはモデルカード（--card）が要ります（CLAUDE.md §6）")
-    if options.upload and chosen is None:
+    if (options.upload or options.registration) and chosen is None:
         raise OptionError("候補が 2 つ以上あるときは、置く候補を --choose で選びます")
+    refuse_registration_without_files(options)
     if options.label is not None and LABEL_PATTERN.match(options.label) is None:
         raise OptionError(
             f"--label は英小文字で始まる英小文字と数字（20 字まで）です: {options.label!r}"
         )
+
+
+def refuse_registration_without_files(options: argparse.Namespace) -> None:
+    """**登録の本文は、照らすファイルと一緒に書く**（森・門の表・カード。E3）。
+
+    封筒はファイルの SHA-256 を持ち、手元の Mac がそれと照らしてから置く。ファイルの無い封筒は
+    登録できない。
+    """
+    lacking = [
+        flag
+        for flag, value in (
+            ("--out", options.out),
+            ("--gates", options.gates),
+            ("--card", options.card),
+        )
+        if options.registration and not value
+    ]
+    if lacking:
+        raise OptionError(f"--registration には {'・'.join(lacking)} が要ります（照らすファイル）")
 
 
 def parse_extra_days(text: str | None) -> tuple[date, ...]:
@@ -486,18 +577,6 @@ def parse_compare_forests(text: str | None) -> tuple[str, ...]:
             f"（同じ版は 1 度）: {text!r}"
         )
     return names
-
-
-def refuse_compare_locally(options: argparse.Namespace, compared: Sequence[str]) -> None:
-    """**比べる森は Storage から読む**——手元の学習サンプル（`--local`）とは組み合わせない。
-
-    ~~足す日・比べる森は測るだけの回に限る（W12-06）~~ → **置く回・登録する回でも使える**
-    （W13 の PR F、D-49）。足した日は `Fitted.extra_days` に載り、登録簿（`metrics.extra_days`・
-    `note`）・モデルカード・報告書に出る（学習期間は続いている所ごとに書く。`runs_text`）。
-    比べる森は読むだけで、門の表は候補だけで決まる。
-    """
-    if compared and options.local:
-        raise OptionError("--compare-forests は Storage の森を読みます（--local と一緒に使わない）")
 
 
 def window_days(
@@ -687,14 +766,30 @@ def params_for(
 
     `tuning` は測るだけの回の差（種・列ごとの作り・足した列の制約）。既定なら `PARAMS` のまま。
     `columns` は行列の列の並び（版で足す列の制約の位置が決まる。`matrix.monotone_constraints`）。
+    **足した列の制約は版で解いてから渡す**（`Tuning.resolved`）。解いていないまま足した列が
+    行列に在れば止める（`UnresolvedMonotoneError`）——黙って付けも外しもしない。
     """
-    constraints = matrix.monotone_constraints(target.name, columns, added=tuning.added_monotone)
+    added = added_monotone_of(tuning, columns)
+    constraints = matrix.monotone_constraints(target.name, columns, added=added)
     return {
         **PARAMS,
         **tuning.overrides(),
         "learning_rate": candidate.learning_rate,
         "monotone_constraints": list(constraints),
     }
+
+
+class UnresolvedMonotoneError(ValueError):
+    """足した列が行列に在るのに、その単調制約を版で解いていない。**当てはめない。**"""
+
+
+def added_monotone_of(tuning: Tuning, columns: Sequence[str]) -> bool:
+    """足した列の単調制約を入れるか。**足した列が無い行列では、どちらでも同じ**（False）。"""
+    if tuning.added_monotone is not None:
+        return tuning.added_monotone
+    if any(name in columns for name in matrix.ADDED_MONOTONE_COLUMNS.values()):
+        raise UnresolvedMonotoneError("足した列の単調制約を版で解いてから当てはめます")
+    return False
 
 
 def train_one(
@@ -913,10 +1008,15 @@ class Profiles:
 
 @dataclass(frozen=True)
 class ComparedForest:
-    """比べる森（W12-06）。**森が見る列の並び**も持つ——版が違えば、同じ行列から選ぶ列が違う。"""
+    """比べる森（W12-06）。**森が見る列の並び**も持つ——版が違えば、同じ行列から選ぶ列が違う。
+
+    **成果物のバイト列の SHA-256** も持つ（`--score-only` が門の表を作り直すとき、表に焼き付ける）。
+    """
 
     forests: Mapping[str, forest.Forest]
     feature_set: feature_sets.FeatureSet
+    model_version: str = ""
+    artifact_sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -1024,8 +1124,9 @@ def fit_and_score(
     mine = matrix.select(built, matrix.columns_for(chosen_set.name))
     rows = train_rows(window, samples, split, tuning.thin, tuning.recency_half_life_days)
     blocks = verification_blocks(mine.values)
+    resolved = tuning.resolved(chosen_set)
     grown = fit_candidates(
-        window, samples, split, wanted, blocks, rows, tuning, _added(profiles, ())
+        window, samples, split, wanted, blocks, rows, resolved, _added(profiles, ())
     )
     memory_trace.mark("fitted")
     evaluated = samples.take(mask_of(samples, split.evaluate))
@@ -1140,9 +1241,13 @@ def build_artifact(
     """成果物。**パラメータは当てはめに渡したもの**（測るだけの回の種・列ごとの作りも入る）。
 
     列の並びは**特徴量の版で決まる**（`matrix.columns_for`。v5 なら v4 の後ろに 14 列）。
+    **足した列の単調制約も残す**（FL の族のある版だけ。版で解いた値）——単調制約はターゲット
+    ごとに `params_for` が組むので `PARAMS` に無く、残さないと成果物から作りが言えない（E3）。
     """
     one = fit.candidate
-    params = {**PARAMS, **tuning.overrides()}
+    monotone = tuning.monotone_for(chosen_set)
+    added = {} if monotone is None else {ADDED_MONOTONE_PARAM: monotone}
+    params = {**PARAMS, **tuning.overrides(), **added}
     return lightgbm_artifact.build(
         forests=fit.forests,
         model_version=version,
@@ -1406,6 +1511,11 @@ def _add_outputs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--gates", default=None, help=f"門の表の書き出し先{hint}")
     parser.add_argument("--report", default=None, help=f"報告書（Markdown）の出力先{hint}")
     parser.add_argument("--card", default=None, help=f"モデルカードの出力先{hint}")
+    parser.add_argument(
+        "--registration",
+        default=None,
+        help=f"登録の本文の封筒（Colab の置く回。手元の register_forest が照らして登録する）{hint}",
+    )
     parser.add_argument("--upload", action="store_true", help=registry.UPLOAD_HELP)
     parser.add_argument(
         "--register",
@@ -1424,6 +1534,12 @@ def _add_escapes(parser: argparse.ArgumentParser) -> None:
         "--allow-mixed-weather",
         action="store_true",
         help="天気の被覆が日で違っても当てはめる（**登録簿に残る**。W4 プラン §8.5.3）",
+    )
+    parser.add_argument(
+        "--score-only",
+        action="store_true",
+        help="当てはめない。--compare-forests の森と B0〜B3 を検証の行で測り、検証日が同じ森は"
+        "登録簿の Brier・門の表と照らす（違えば終了コード 1。E3）",
     )
 
 
@@ -1444,10 +1560,21 @@ def _add_study(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="薄めない日（YYYY-MM-DD をカンマで並べる。学習の最後の 7 日は言わなくても守る）",
     )
-    parser.add_argument(
+    monotone = parser.add_mutually_exclusive_group()
+    monotone.add_argument(
+        "--added-monotone",
+        dest="added_monotone",
+        action="store_const",
+        const=True,
+        default=None,
+        help=f"版で足す列（fl_exp_*）に単調制約を付ける（段 F の FLG・段 G を測り直す）{only}",
+    )
+    monotone.add_argument(
         "--no-added-monotone",
-        action="store_true",
-        help=f"版で足す列（fl_exp_*）の単調制約を外す（段 F の FLG−）{only}",
+        dest="added_monotone",
+        action="store_const",
+        const=False,
+        help=f"版で足す列（fl_exp_*）の単調制約を外す（段 F の FLG−。v5 の既定と同じ作り）{only}",
     )
     parser.add_argument(
         "--recency-half-life",
@@ -1522,9 +1649,11 @@ def run(argv: Sequence[str] | None = None) -> int:
         return 2
     memory_trace.mark("start")
     with storage_for(request) as source:
+        if request.score_only:
+            return run_score_only(source, request)
         made = make(source, request)
         # **登録より先に手元へ書く**——カードの無い版を登録しない（CLAUDE.md §6）
-        write_outputs(request.outputs, made)
+        write_outputs(request.outputs, made, request.local)
         publish(source, request, made)
     memory_trace.mark("done")
     print(_describe(made))
@@ -1551,11 +1680,7 @@ def _required(source: SupabaseIo | None, why: str) -> SupabaseIo:
 def make(source: SupabaseIo | None, request: Request) -> Made:
     """読んで、門を通し、当てはめ、選んだ候補を書き出せる形にする。"""
     # **比べる森を先に読む**——読めない森のために 28 日を当てはめてから止まらない
-    compared = (
-        load_compared(_required(source, "比べる森"), request.compare_forests)
-        if request.compare_forests
-        else {}
-    )
+    compared = load_compared(source, request.compare_forests, request.local)
     window = _load(source, request)
     memory_trace.mark("window")
     samples, split = prepare(
@@ -1590,6 +1715,126 @@ def make(source: SupabaseIo | None, request: Request) -> Made:
     return Made(fitted=fitted, version=version, chosen=picked)
 
 
+# ── 当てはめずに測る（`--score-only`。Actions の照らし。E3）─────────────
+@dataclass(frozen=True)
+class Scored:
+    """**当てはめずに測った**結果：比べる森と B0〜B3 を、同じ検証の行で（`forest_scores`）。"""
+
+    outcome: harness.Outcome
+    #: 列の名前 → その森に門を当てた判定（表を作り直し、登録簿の表と照らす）
+    judged: Mapping[str, gates.Judged]
+    compared: Mapping[str, ComparedForest]
+    rain: tuple[rain_bands.Cell, ...]
+
+
+def score_forests(
+    window: Window,
+    samples: Samples,
+    split: DaySplit,
+    climate_source: climatology.Source,
+    compared: Mapping[str, ComparedForest],
+    read_daily: profile_days.ReadDaily,
+) -> Scored:
+    """**当てはめる回と同じ関数で**、比べる森と B0〜B3 を測り、森ごとに門を当てる。
+
+    行列（`matrix_of`）・予測（`predict_on`。配る側と同じ経路）・B3（学習の最後の 7 暦日）・
+    門（`gates.judge`）は `fit_and_score` と同じなので、**同じ森・同じデータなら同じ数字**になる。
+    """
+    added = _added(Profiles(feature_sets.V4, read_daily), compared.values())
+    built = matrix_of(window, split.evaluate, added=added)
+    predicted = {
+        name: predict_on(
+            one.forests, matrix.select(built, matrix.columns_for(one.feature_set.name))
+        )
+        for name, one in compared.items()
+    }
+    outcome = harness.run(
+        samples, split, predicted, climate=climate_source, baseline_days=baseline_days(split.fit)
+    )
+    evaluated = samples.take(mask_of(samples, split.evaluate))
+    probability = candidates.probabilities_of(outcome)
+    judged = {name: gates.judge(evaluated, probability, name, split.evaluate) for name in compared}
+    return Scored(outcome, judged, compared, rain_cells(evaluated, rain_of(built), outcome))
+
+
+def make_scored(source: SupabaseIo | None, request: Request) -> Scored:
+    """読んで測る（**当てはめない**）。読むのは窓だけ——B3 の 7 日・パージ・検証日で足りる。"""
+    compared = load_compared(source, request.compare_forests, request.local)
+    window = _load(source, request)
+    memory_trace.mark("window")
+    samples, split = prepare(
+        window,
+        eval_days=request.eval_days,
+        purge_days=request.purge_days,
+        allow_mixed_weather=request.allow_mixed_weather,
+    )
+    climate_source = _climate(source, request, split, samples)
+    read = profile_days.daily_reader(None if request.local else source, request.local)
+    scored = score_forests(window, samples, split, climate_source, compared, read)
+    memory_trace.mark("scored")
+    return scored
+
+
+def compared_tables(scored: Scored) -> list[forest_scores.Compared]:
+    """森ごとに**門の判定から表を作り直す**（`choose` と同じ。森の SHA-256 を焼き付ける）。"""
+    days = [day.isoformat() for day in scored.outcome.split.evaluate]
+    return [
+        forest_scores.Compared(
+            name,
+            one.model_version,
+            gate_tables.from_judged(
+                scored.judged[name], one.model_version, one.artifact_sha256, days
+            ),
+        )
+        for name, one in scored.compared.items()
+    ]
+
+
+def recorded_of(source: SupabaseIo, version: str) -> forest_scores.Recorded | None:
+    """登録簿の `metrics` と、置いた門の表のバイト列。**登録が無ければ `None`。**"""
+    metrics = source.model_metrics(version)
+    if metrics is None:
+        return None
+    body = source.download(registry.MODEL_BUCKET, gate_tables.gates_path(version))
+    return forest_scores.Recorded(metrics, body)
+
+
+def score_checks(
+    tables: Sequence[forest_scores.Compared],
+    recorded: Mapping[str, forest_scores.Recorded | None],
+    outcome: harness.Outcome,
+) -> tuple[tuple[forest_scores.Check, ...], tuple[str, ...]]:
+    """照らし（**登録簿の門の表と検証日が同じ森**だけ）と、照らさなかった森の版。"""
+    checks: list[forest_scores.Check] = []
+    skipped: list[str] = []
+    for one in tables:
+        found = recorded.get(one.version)
+        if found is None or not forest_scores.same_days(found, outcome.split.evaluate):
+            skipped.append(one.version)
+            continue
+        checks.extend(forest_scores.checks_for(one, found, outcome))
+    return tuple(checks), tuple(skipped)
+
+
+def run_score_only(source: SupabaseIo | None, request: Request) -> int:
+    """測って報告書を書く。**照らした値が 1 つでも違えば 1**（手元の回は登録簿を読まない）。"""
+    scored = make_scored(source, request)
+    tables = compared_tables(scored)
+    found = (
+        {} if source is None else {one.version: recorded_of(source, one.version) for one in tables}
+    )
+    checks, skipped = score_checks(tables, found, scored.outcome)
+    columns = list(scored.compared)
+    text = forest_scores.render(scored.outcome, columns, checks, skipped, scored.rain)
+    if request.outputs.report is None:
+        print(text)
+    _write_text(expand(request.outputs.report, tables[0].version), text, "報告書")
+    wrong = [one for one in checks if not one.matches]
+    memory_trace.mark("done")
+    print(f"測り直した森 {len(tables)}・照らした {len(checks)} 件・食い違い {len(wrong)} 件")
+    return 1 if wrong else 0
+
+
 def _load(source: SupabaseIo | None, request: Request) -> Window:
     """窓を開く。**表は作らない**——日ごとの中身と素性だけを持つ（`jobs/window.py`）。"""
     opened = read_window(day_reader(None if request.local else source, request.local), request.days)
@@ -1610,33 +1855,56 @@ def refuse_missing_extra(opened: Window, extra: Sequence[date]) -> None:
 
 
 def load_compared(
-    source: registry.ReadsModels, versions: Sequence[str]
+    source: registry.ReadsModels | None, versions: Sequence[str], local: Path | None = None
 ) -> dict[str, ComparedForest]:
-    """比べる森（列の名前 → 森と版。W12-06）。**無ければ空**。"""
+    """比べる森（列の名前 → 森と版。W12-06）。**無ければ空**。`--local` なら写しから（E3）。"""
     return {
-        f"{COMPARED_PREFIX} {version}": compared_forests(source, version) for version in versions
+        f"{COMPARED_PREFIX} {version}": compared_forests(source, version, local)
+        for version in versions
     }
 
 
-def compared_forests(source: registry.ReadsModels, version: str) -> ComparedForest:
-    """**配る側と同じ決まりで読む**：登録簿で引き、森であること・成果物の列と語彙
-    （`from_bytes`。版の列の並びと同じか）・知っている版かを照合する。**読むだけで、何も書かない。**
+def compared_forests(
+    source: registry.ReadsModels | None, version: str, local: Path | None = None
+) -> ComparedForest:
+    """**配る側と同じ決まりで読む**：成果物の列と語彙（`from_bytes`。版の列の並びと同じか）・
+    知っている版か・**中身の版の名前**を照合する。**読むだけで、何も書かない。**
+
+    Storage の回は登録簿で引き、森であることも確かめる。**`--local` の回は写しの成果物を読む**
+    （`models/lightgbm/<版>.json.gz`。Colab に Storage は無い。E3）——登録簿が無いので、中身の版の
+    名前が頼んだ版と同じことで、別の森と比べていないことを確かめる。
 
     **版は候補と違ってよい**（v5 の候補を、いまの v4 の森と同じ行で比べる。D-54）。検証の
     行列は両方の族を付けて作り、森ごとに列を選ぶ（`fit_and_score`）。
     """
+    body = _compared_body(source, version, local)
+    try:
+        artifact = lightgbm_artifact.from_bytes(body)
+        chosen = feature_sets.feature_set(artifact.feature_set)
+    except (lightgbm_artifact.ArtifactMismatchError, feature_sets.UnknownFeatureSetError) as error:
+        raise CompareForestError(f"{version} の成果物を読めません: {error}") from error
+    if artifact.model_version != version:
+        raise CompareForestError(f"{version} の成果物の中身は {artifact.model_version} です")
+    sha = hashlib.sha256(body).hexdigest()
+    return ComparedForest(artifact.forests, chosen, artifact.model_version, sha)
+
+
+def _compared_body(source: registry.ReadsModels | None, version: str, local: Path | None) -> bytes:
+    """比べる森のバイト列。**写し（`--local`）か、登録簿で引いた Storage の成果物。**"""
+    if local is not None:
+        whole = local / registry.local_artifact(version)
+        if not whole.exists():
+            raise CompareForestError(f"{version} の成果物が写しにありません（{whole.name}）")
+        return whole.read_bytes()
+    if source is None:
+        raise StorageRequiredError("比べる森には Storage か --local の写しが要ります")
     registered = registry.named(source, version)
     if registered.kind != LIGHTGBM_KIND:
         raise CompareForestError(f"{version} は森ではありません（kind = {registered.kind}）")
     body = source.download(registry.MODEL_BUCKET, registered.artifact_path)
     if body is None:
         raise CompareForestError(f"{version} の成果物が Storage にありません")
-    try:
-        artifact = lightgbm_artifact.from_bytes(body)
-        chosen = feature_sets.feature_set(artifact.feature_set)
-    except (lightgbm_artifact.ArtifactMismatchError, feature_sets.UnknownFeatureSetError) as error:
-        raise CompareForestError(f"{version} の成果物を読めません: {error}") from error
-    return ComparedForest(forests=artifact.forests, feature_set=chosen)
+    return body
 
 
 def refuse_missing_end(opened: Window, days: Sequence[date]) -> None:
@@ -1676,21 +1944,48 @@ def _climate(
     return chosen
 
 
-def write_outputs(outputs: Outputs, made: Made) -> None:
+def write_outputs(outputs: Outputs, made: Made, local: Path | None = None) -> None:
     """手元に書く。**選んでいなければ、報告書だけ**（成果物・門の表・カードは候補ごとのもの）。
 
     検証の行の予測（`--predictions`）は、選んだかどうかに依らず書く（候補ぜんぶの列が入る）。
+    **登録の本文の封筒は最後に書く**——照らすファイルを書き終えてから（E3）。
     """
     _write_text(expand(outputs.report, made.version), render_report(made), "報告書")
     write_predictions(expand(outputs.predictions, made.version), made)
     if made.chosen is None:
-        if any((outputs.out, outputs.gates, outputs.card)):
+        if any((outputs.out, outputs.gates, outputs.card, outputs.registration)):
             print("置く候補を選んでいないので、成果物・門の表・カードは書きません", file=sys.stderr)
         return
     _write_bytes(expand(outputs.out, made.version), made.chosen.body, "成果物")
     _write_bytes(expand(outputs.gates, made.version), made.chosen.gates_body, "門の表")
     card = render_card(made.fitted, made.chosen)
     _write_text(expand(outputs.card, made.version), card, "モデルカード")
+    if outputs.registration is not None:
+        envelope = envelope_of(made.fitted, made.chosen, card, local)
+        path = expand(outputs.registration, made.version)
+        _write_text(path, registration.to_json(envelope), "登録の本文")
+
+
+def envelope_of(
+    fitted: Fitted, chosen: Chosen, card: str, local: Path | None
+) -> registration.Envelope:
+    """登録の本文の封筒（E3・D-56）。**カードの場所は、手元の Mac が写すリポジトリの中。**"""
+    version = chosen.artifact.model_version
+    body = {
+        **to_registration(fitted, chosen, None),
+        "card_path": registration.card_path_of(version),
+    }
+    code = provenance.code_state()
+    return registration.Envelope(
+        model_version=version,
+        body=body,
+        files=placing_files(chosen, card),
+        code_sha=code.sha,
+        code_dirty=code.dirty,
+        manifest_sha256=provenance.manifest_sha256(local),
+        software=software_versions(),
+        written_at=datetime.now(UTC).isoformat(timespec="seconds"),
+    )
 
 
 def publish(source: SupabaseIo | None, request: Request, made: Made) -> None:
@@ -1721,6 +2016,15 @@ def _put(source: SupabaseIo, version: str, chosen: Chosen) -> None:
 
 
 # ── 検証の行の予測（学習の窓の調べ。`docs/261219_PLAN_memory.md` §5.3 の 2）──────
+def placing_files(chosen: Chosen, card: str) -> dict[str, registration.FileFacts]:
+    """封筒の `files`：**書いたバイト列そのもの**の素性（手元の Mac が Drive の写しと照らす）。"""
+    return {
+        "artifact": registration.facts_of(chosen.body),
+        "gates": registration.facts_of(chosen.gates_body),
+        "card": registration.facts_of(card.encode()),
+    }
+
+
 def write_predictions(path: str | None, made: Made) -> None:
     """検証の行の予測を Parquet に書く（`--predictions`）。**森は変えない。**"""
     validation = made.fitted.validation
@@ -1758,7 +2062,7 @@ def prediction_facts(fitted: Fitted, version: str) -> dict[str, object]:
         "extra_days": [day.isoformat() for day in fitted.extra_days],
         "n_fit": outcome.n_fit,
         "n_eval": outcome.n_eval,
-        "tuning": _tuning_rows(fitted.tuning),
+        "tuning": _tuning_rows(fitted.tuning, fitted.feature_set),
         "thinning": None if fitted.thin_plan is None else thinning.as_rows(fitted.thin_plan),
         "params": {**PARAMS, **fitted.tuning.overrides()},
         "climate": outcome.climate,
@@ -1775,12 +2079,15 @@ def _split_rows(split: DaySplit) -> dict[str, list[str]]:
     return {name: [day.isoformat() for day in days] for name, days in roles}
 
 
-def _tuning_rows(tuning: Tuning) -> dict[str, object]:
+def _tuning_rows(tuning: Tuning, chosen: feature_sets.FeatureSet) -> dict[str, object]:
+    """作りの差。**足した列の単調制約は、効いた値**（版の決まりで解いた値。FL の族が無ければ
+    `None`）と、**明示したか**を並べる——明示した回だけが測るだけの回の作りである。"""
     thin = tuning.thin
     return {
         "seed": PARAMS["seed"] if tuning.seed is None else tuning.seed,
         "col_wise": tuning.col_wise,
-        "added_monotone": tuning.added_monotone,
+        "added_monotone": tuning.monotone_for(chosen),
+        "added_monotone_explicit": tuning.added_monotone is not None,
         "recency_half_life_days": tuning.recency_half_life_days,
         "num_leaves": tuning.num_leaves,
         "thin": None
@@ -1965,6 +2272,7 @@ def _card_header(fitted: Fitted, chosen: Chosen) -> list[str]:
         "| 状態 | `candidate`。**単体では配らない**（配るのは門を当てた合成器。W6-08、契約 33） |",
         f"| 候補 | {one.name}（本数 {one.trees}・学習率 {one.learning_rate:g}。早期終了なし） |",
         f"| 特徴量の版 | `{artifact.feature_set}` |",
+        _build_row(fitted),
         f"| 学習期間 | {_span(outcome.split.fit)}（{len(artifact.train_days)} 日） |",
         *_extra_days_row(fitted.extra_days),
         f"| 分割 | {outcome.split.describe()} |",
@@ -1978,6 +2286,22 @@ def _card_header(fitted: Fitted, chosen: Chosen) -> list[str]:
         f"| 作成 | {artifact.created_at} |",
         "",
     ]
+
+
+def _build_row(fitted: Fitted) -> str:
+    """カードの「作り」の行。**葉の数と、版の決まりで効いた足した列の単調制約**（E3）。
+
+    測るだけの回の作りの差（`Tuning`）も書く。置く回は既定の作りしか通らない
+    （`refuse_tuning_when_placing`）。
+    """
+    tuning = fitted.tuning
+    monotone = tuning.monotone_for(fitted.feature_set)
+    parts = [
+        f"葉 {tuning.num_leaves or DEFAULT_LEAVES}",
+        *([] if monotone is None else [_MONOTONE_NAMES[monotone]]),
+        *([] if tuning.is_default else [f"測るだけの作り：{tuning.describe()}"]),
+    ]
+    return f"| 作り | {'・'.join(parts)} |"
 
 
 def _span(days: Sequence[date]) -> str:
@@ -2135,12 +2459,30 @@ def _weather_limit(fitted: Fitted) -> str:
     return f"- **天気の被覆は揃っている**（学習日と検証日の差 {spread:.2f} ポイント）"
 
 
+#: 曜日種別の呼び名（カード）。
+_DOW_TYPE_NAMES: Final[Mapping[str, str]] = {"weekday": "平日", "sat": "土", "sun_holiday": "日祝"}
+
+
+def _eval_days_limit(outcome: harness.Outcome) -> str:
+    """カードの「限界」の検証日の行。**検証の行に在る曜日種別から書く**（決め打ちにしない）。
+
+    検証 2 日（W6-14）は平日だけだったが、7 日の窓（入賞の森。D-56）は土日祝を含む。
+    """
+    present = [one.slice.cut for one in outcome.by_dow_type if one.n > 0 and one.slice.cut]
+    kinds = [name for name in _DOW_TYPE_NAMES if name in present]
+    days = len(outcome.split.evaluate)
+    if kinds == ["weekday"]:
+        return f"- **検証日は平日だけ**（{days} 日）。土日祝の当たり方は shadow の日で見る（W6-12）"
+    named = "・".join(_DOW_TYPE_NAMES[name] for name in kinds)
+    return f"- **検証日は {days} 日**（{named}）。曜日種別ごとの当たり方は報告書の表で見る"
+
+
 def _card_limits(fitted: Fitted) -> list[str]:
     return [
         "## 既知の限界",
         "",
         _weather_limit(fitted),
-        "- **検証日は平日だけ**（W6-14）。土日祝の当たり方は shadow の日で見る（W6-12）",
+        _eval_days_limit(fitted.outcome),
         "- **門は検証日で決めている**。同じ日で選んで測った改善は甘いので、"
         "「1 日目で選び残りで測る」を並べてある",
         "- **早期終了を使っていない**（本数は候補で固定。検証の行を門の決定に使うため）",
