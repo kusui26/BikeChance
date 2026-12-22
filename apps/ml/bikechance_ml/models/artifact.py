@@ -12,6 +12,11 @@
 成果物に**列の並びと語彙を焼き付ける**。読むときに `models/matrix.py` の現行と
 突き合わせ、違えば止める。列が 1 つずれれば木は別の特徴量で分岐するが、**例外は出ず
 確率だけが静かに変わる**ので、機械で照合する以外に気づく方法が無い。
+
+**列の並びは特徴量の版で決まる**（`expected_columns`。v5 は v4 の 69 列の後ろに 14 列。
+開発プランの D-54）。**v5 の森に v5 の列の無い表を渡すと止まる**（`matrix.MissingColumnsError`）
+——配る側が v5 の列を作るのは E5 で、それまでは登録簿が v4 でない森を配らない
+（`models/registry.py` の `_refuse_another_feature_set`）。
 """
 
 import gzip
@@ -28,6 +33,7 @@ import pyarrow.compute as pc
 from bikechance_ml.baselines import climatology
 from bikechance_ml.features.arrays import Bools, Float64, Int64
 from bikechance_ml.features.calendar import DOW_TYPE_ORDER
+from bikechance_ml.features.feature_sets import FEATURE_SETS
 from bikechance_ml.features.profile import DAYS_COLUMN
 from bikechance_ml.models import forest as tree
 from bikechance_ml.models.matrix import (
@@ -35,6 +41,7 @@ from bikechance_ml.models.matrix import (
     MODEL_COLUMNS,
     VOCABULARIES,
     Matrix,
+    columns_for,
 )
 from bikechance_ml.models.matrix import build as build_matrix
 from bikechance_ml.models.predictor import Prediction
@@ -146,17 +153,29 @@ def _refuse_mismatch(artifact: LightGbmArtifact) -> None:
     **1 つでも違えば配らない。** 木は位置で特徴量を見るので、並びがずれても例外は
     出ない。カテゴリの語彙がずれれば、同じ番号が別の意味になる。どちらも
     「確率だけが静かに変わる」壊れ方をする。
+
+    列の並びは**成果物の版の並び**と比べる（`expected_columns`）。
     """
-    if artifact.columns != MODEL_COLUMNS:
+    expected = expected_columns(artifact.feature_set)
+    if artifact.columns != expected:
         raise ArtifactMismatchError(
             f"列の並びが違います（成果物 {len(artifact.columns)} 列 / "
-            f"いま {len(MODEL_COLUMNS)} 列）"
+            f"{artifact.feature_set} は {len(expected)} 列）"
         )
     if artifact.categorical != CATEGORICAL_COLUMNS:
         raise ArtifactMismatchError(f"カテゴリ列が違います: {artifact.categorical}")
     current = {name: tuple(values) for name, values in VOCABULARIES.items()}
     if dict(artifact.vocabularies) != current:
         raise ArtifactMismatchError("カテゴリの語彙が違います（番号が別の意味になります）")
+
+
+def expected_columns(feature_set: str) -> tuple[str, ...]:
+    """版の列の並び。**知っている版は版の並び**（`matrix.columns_for`）。
+
+    **知らない版は、いまと同じく v4 の並び**を求める（計画の §16.4「知らない版は、いまと同じく
+    配らない」）。配るかどうかは、登録簿が版の名前で決める（`models/registry.py`）。
+    """
+    return columns_for(feature_set) if feature_set in FEATURE_SETS else MODEL_COLUMNS
 
 
 def predict(built: tree.Forest, matrix: Matrix) -> Float64:
@@ -173,7 +192,7 @@ def build(
     horizons_min: Sequence[int],
     params: Mapping[str, object],
 ) -> LightGbmArtifact:
-    """平たくした森を成果物にする。**列の並びと語彙を焼き付ける。**"""
+    """平たくした森を成果物にする。**列の並び（版で決まる）と語彙を焼き付ける。**"""
     return LightGbmArtifact(
         format_version=FORMAT_VERSION,
         model_version=model_version,
@@ -181,7 +200,7 @@ def build(
         created_at=created_at,
         train_days=tuple(train_days),
         horizons_min=tuple(horizons_min),
-        columns=MODEL_COLUMNS,
+        columns=expected_columns(feature_set),
         categorical=CATEGORICAL_COLUMNS,
         vocabularies={name: tuple(values) for name, values in VOCABULARIES.items()},
         params=dict(params),
@@ -193,10 +212,12 @@ def build(
 class LightGbmPredictor:
     """LightGBM の版。**学習と同じ `models/matrix.py` を通して予測する。**
 
-    **`feature_set` が一致しなければ配れない。** LightGBM は `MODEL_COLUMNS`
-    （v4 で 69 列）すべてを読むので、版が違えば「同じ名前で意味の違う列」を見る
+    **`feature_set` が一致しなければ配れない。** LightGBM は成果物の列（v4 で 69 列）
+    すべてを読むので、版が違えば「同じ名前で意味の違う列」を見る
     （v1 は容量まわり、v2 は `minutes_since_last_change`、v3 は天気、v4 はプロファイルが
     変わった）。ベースラインと違ってここは厳密に照合する（`models/registry.py`）。
+
+    **行列は成果物の列の並びで作る**（v5 の森なら、表に v5 の列が要る。無ければ止まる）。
     """
 
     artifact: LightGbmArtifact
@@ -222,7 +243,7 @@ class LightGbmPredictor:
         以前は常に真で、**全ポートが確度 3 を名乗っていた**——LightGBM は欠損を木の中で
         扱うので「引けなかった」状態は無いが、履歴の薄いセルを「信じてよい」とは言えない。
         """
-        built = build_matrix(table)
+        built = build_matrix(table, columns=self.artifact.columns)
         informed = profile_informed(table)
         return Prediction(
             probability={name: predict(one, built) for name, one in self.artifact.forests.items()},

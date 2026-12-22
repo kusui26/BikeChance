@@ -577,7 +577,7 @@ VALUE_COLUMNS: Final[tuple[str, ...]] = tuple(
 
 #: `prof_*` を作るのに読む和の列。**`n_suspended` は読まない**——休止していた時間も分母に
 #: 入れる（B2 と同じ定義。W5-01。`baselines/profile_climatology.py` の `fit`）。
-_SUMMED: Final[tuple[str, ...]] = (
+SUMMED_COLUMNS: Final[tuple[str, ...]] = (
     "n",
     "n_bike_ok",
     "n_dock_ok",
@@ -590,6 +590,9 @@ _SUMMED: Final[tuple[str, ...]] = (
 #: `(system_id, station_id)` を 1 本の文字列にするときの区切り。**`eval/dataset.port_keys`
 #: と同じ**（`system_id` は `SYSTEM_IDS` の 2 つに限られ、区切りを含まない）。
 _PORT_SEPARATOR: Final[str] = "/"
+
+#: 1 ポートのセルの数（曜日種別 × 枠）。**`cell_keys` の鍵はポートごとにこの数だけ続く。**
+CELLS_PER_PORT: Final[int] = len(DOW_TYPE_ORDER) * SLOTS_PER_DAY
 
 
 def target_slot(minute_of_day: npt.ArrayLike, h_min: npt.ArrayLike) -> Int64:
@@ -669,9 +672,10 @@ class Lookup:
     （W5 プラン §6.10 の「先に測った」①）を渡しても、同じ形で引ける。
 
     **ポートの番号は台帳の並び**（`StationFacts.station_keys()`）で、組み立ての行と
-    同じ番号で引く。台帳に無いポートの行は捨ててある。**鍵の整数はこのクラスの中だけで
-    使う**（作るのも引くのも `_cell_key`）。外へ出さないので、B2 の成果物の番号
-    （`baselines/climatology.cell_key`）と揃える必要は無い。
+    同じ番号で引く。台帳に無いポートの行は捨ててある。**鍵の整数は `cell_keys` の 1 か所で
+    作る**（版の表から作る `lookup` も、窓の和から作る `features/profile_window.py` も、引く
+    `take` も同じ関数）。外へ出さないので、B2 の成果物の番号（`baselines/climatology.cell_key`）
+    と揃える必要は無い。
     """
 
     #: 版の日付。**渡されなかったら None**（推論は J2 までこちらを通る）
@@ -682,7 +686,7 @@ class Lookup:
 
     def take(self, port: Int64, dow_type: Int64, slot: Int64) -> Cells:
         """行ごとに引く。**無いセルは NaN と 0**（値を 0 で埋めない。日数の 0 は「無い」）。"""
-        wanted = _cell_key(port, dow_type, slot)
+        wanted = cell_keys(port, dow_type, slot)
         if self.keys.size == 0:
             return _missing(len(wanted))
         index = np.clip(np.searchsorted(self.keys, wanted), 0, self.keys.size - 1)
@@ -706,20 +710,38 @@ def lookup(edition: Edition | None, ports: Sequence[tuple[str, str]]) -> Lookup:
         return _nothing()
     table = edition.table
     require_schema(table, PROFILE_SCHEMA)
-    port = _port_index(table, ports)
+    port = port_index(table, ports)
     inside = port >= 0
-    keys = _cell_key(port[inside], _dow_index(table)[inside], _int64(table, "slot15")[inside])
+    keys = cell_keys(port[inside], _dow_index(table)[inside], _int64(table, "slot15")[inside])
     order = np.argsort(keys, kind="stable")
-    ordered = np.asarray(keys[order], dtype=np.int64)
-    _refuse_duplicates(ordered)
-    summed = {name: _float64(table, name)[inside][order] for name in _SUMMED}
+    return lookup_of_cells(
+        edition.day,
+        np.asarray(keys[order], dtype=np.int64),
+        {name: _float64(table, name)[inside][order] for name in SUMMED_COLUMNS},
+        _int64(table, "n_days")[inside][order],
+    )
+
+
+def lookup_of_cells(
+    day: date | None, keys: Int64, summed: Mapping[str, Float64], n_days: Int64
+) -> Lookup:
+    """**在るセルの和**から引ける形を作る。割り算（`derive`）と検査は、ここの 1 か所。
+
+    通るのは 2 つの道：版の表から作る `lookup`（学習サンプル・推論）と、日次の表の窓の和から
+    作る `features/profile_window.py`（v5 の列。D-54）。**同じ和なら同じ値になる**——割るのも
+    float32 に落とすのも、この関数だけがする。
+
+    `keys` は `cell_keys` の鍵で、**昇順・重複なし**（崩れていたら止める）。`summed` は
+    `SUMMED_COLUMNS` の和、`n_days` はセルに寄与した日数（どれも `keys` と同じ並び）。
+    """
+    _refuse_duplicates(keys)
     if bool(np.any(summed["n"] <= 0)):
         raise CorruptProfileError("格子点が 0 のセルがある（n <= 0）")
     return Lookup(
-        day=edition.day,
-        keys=ordered,
+        day=day,
+        keys=keys,
         values={name: np.asarray(one, dtype=np.float32) for name, one in derive(summed).items()},
-        n_days=np.asarray(_int64(table, "n_days")[inside][order], dtype=np.int16),
+        n_days=np.asarray(n_days, dtype=np.int16),
     )
 
 
@@ -730,11 +752,11 @@ def check_edition(edition: Edition) -> None:
     読まない B3 の配信まで止まるからである（W6-05）。ポートは表に在るものを全部使う。
     """
     require_schema(edition.table, PROFILE_SCHEMA)
-    lookup(edition, _table_ports(edition.table))
+    lookup(edition, table_ports(edition.table))
 
 
-def _table_ports(table: pa.Table) -> list[tuple[str, str]]:
-    """表に在るポート `(system_id, station_id)`。つなぐのは `_port_index` と同じ区切り。"""
+def table_ports(table: pa.Table) -> list[tuple[str, str]]:
+    """表に在るポート `(system_id, station_id)`。つなぐのは `port_index` と同じ区切り。"""
     names = pc.binary_join_element_wise(
         table.column("system_id"), table.column("station_id"), _PORT_SEPARATOR
     )
@@ -768,15 +790,19 @@ def derive(summed: Mapping[str, Float64]) -> dict[str, Float64]:
     }
 
 
-def _cell_key(port: Int64, dow_type: Int64, slot: Int64) -> Int64:
-    """`(ポート, 曜日種別, 枠)` を 1 本の整数にする。**`Lookup` の中だけで使う**（上の注記）。"""
+def cell_keys(port: Int64, dow_type: Int64, slot: Int64) -> Int64:
+    """`(ポート, 曜日種別, 枠)` を 1 本の整数にする（`Lookup` の鍵。上の注記）。
+
+    **ポートごとに `CELLS_PER_PORT` 個の連番**になる——密な配列の添字としてもそのまま使える
+    （`features/profile_window.py`）。台帳に無いポート（-1）は負の鍵になり、どのセルにも当たらない。
+    """
     return np.asarray(
         (np.asarray(port, dtype=np.int64) * len(DOW_TYPE_ORDER) + dow_type) * SLOTS_PER_DAY + slot,
         dtype=np.int64,
     )
 
 
-def _port_index(table: pa.Table, ports: Sequence[tuple[str, str]]) -> Int64:
+def port_index(table: pa.Table, ports: Sequence[tuple[str, str]]) -> Int64:
     """行のポートを**台帳の番号**にする。台帳に無ければ -1。
 
     鍵は `(system_id, station_id)` の組で、**`station_id` だけで引かない**（システムを跨いで
@@ -797,17 +823,28 @@ def _port_index(table: pa.Table, ports: Sequence[tuple[str, str]]) -> Int64:
 
 
 def _dow_index(table: pa.Table) -> Int64:
-    """曜日種別を **`DOW_TYPE_ORDER` の番号**にする（`eval/dataset.dow_type_indices` と同じ）。"""
+    """表の `dow_type` を `DOW_TYPE_ORDER` の番号にする（`dow_type_indices` と同じ）。"""
+    return dow_indices(table.column("dow_type"))
+
+
+def dow_indices(values: pa.ChunkedArray | pa.Array) -> Int64:
+    """曜日種別の列（基準の日でも目標の日でも）を **`DOW_TYPE_ORDER` の番号**にする。
+
+    **知らない値・NULL があれば止める**（別の曜日種別のセルを黙って引かない）。
+    """
     order = pa.array(DOW_TYPE_ORDER, type=pa.string())
-    index = pc.index_in(table.column("dow_type"), value_set=order)
+    index = pc.index_in(values, value_set=order)
     if index.null_count:
-        raise CorruptProfileError("dow_type に想定外の値が入っている")
-    return np.asarray(index.to_numpy(), dtype=np.int64)
+        raise CorruptProfileError("曜日種別に想定外の値が入っている")
+    return np.asarray(index.to_numpy(zero_copy_only=False), dtype=np.int64)
 
 
 def _refuse_duplicates(ordered: Int64) -> None:
+    """**昇順で重複が無いこと。** 隣が同じなら同じセルが 2 行あり、減っていれば並んでいない。"""
     if ordered.size > 1 and bool(np.any(ordered[1:] == ordered[:-1])):
         raise CorruptProfileError("同じセルが 2 行ある")
+    if ordered.size > 1 and bool(np.any(ordered[1:] < ordered[:-1])):
+        raise CorruptProfileError("セルの鍵が昇順に並んでいない")
 
 
 def _nothing() -> Lookup:

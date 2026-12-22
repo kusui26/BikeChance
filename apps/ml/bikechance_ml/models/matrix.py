@@ -16,6 +16,9 @@
     `dow_type` も `features/calendar.py` が持っている閉じた集合なので、
     「学習に出てこなかった値」で番号がずれることが**構造的に起きない**
   * **欠損は NaN のまま渡す**。LightGBM は欠損を扱える（0 で埋めない）
+  * **版で足す列は後ろに付く**（v5 の FL・LG。`features/feature_sets.py`）。v5 の行列の前の 69 列は
+    v4 の行列と同じなので、v4 の森には前の 69 列だけを渡せる（`select`）。列の並びは成果物に
+    焼き付き（`columns_for`）、表に無い列があれば止める（黙って欠けとして歩かない）
 """
 
 from collections.abc import Mapping, Sequence
@@ -26,6 +29,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from bikechance_ml.features import feature_sets
 from bikechance_ml.features.arrays import Bools, Float32, Float64
 from bikechance_ml.features.calendar import DAY_TYPES, DOW_TYPES
 from bikechance_ml.features.schema import SCHEMA, feature_columns
@@ -34,8 +38,13 @@ from bikechance_ml.features.schema import SCHEMA, feature_columns
 #: 系統ごとの癖（`gap` の有無・容量の意味）はモデルに知らせたい（開発プラン §7.2）。
 SYSTEM_COLUMN: Final[str] = "system_id"
 
-#: モデルに渡す列と、その順序。**この並びが成果物に焼き付く。**
+#: モデルに渡す列と、その順序（v4）。**この並びが成果物に焼き付く。**
 MODEL_COLUMNS: Final[tuple[str, ...]] = (SYSTEM_COLUMN, *feature_columns())
+
+#: 学習サンプルにある、真偽の列（0/1 にする）。版で足す列は、どれも float32 である。
+_BOOL_COLUMNS: Final[frozenset[str]] = frozenset(
+    field.name for field in SCHEMA if field.type == pa.bool_()
+)
 
 #: 文字列の語彙。**コードの定数**（`features/calendar.py`）と `SYSTEM_IDS` から作る。
 VOCABULARIES: Final[Mapping[str, tuple[str, ...]]] = {
@@ -86,6 +95,15 @@ UNKNOWN_SAMPLE: Final[int] = 10
 #: 「自転車が多いほど借りられる確率は下がらない」を構造として持たせ、異常な形を防ぐ。
 MONOTONE_COLUMNS: Final[Mapping[str, str]] = {"bike": "bikes", "dock": "docks"}
 
+#: 版で足す列の単調制約（D-54）。**到着の台数・空きの見込み**も、同じ理屈で当てる側に非減少。
+#: 行列に無ければ（v4）何も足さない。段 F の FLG− は、これを外して比べる（`added=False`）。
+ADDED_MONOTONE_COLUMNS: Final[Mapping[str, str]] = {"bike": "fl_exp_bikes", "dock": "fl_exp_docks"}
+
+
+class MissingColumnsError(ValueError):
+    """表に、行列に入れる列が無い。**v5 の森に v5 の列の無い表を渡したら、ここで止まる**
+    （黙って欠けとして歩くと、確率だけが静かに変わる）。"""
+
 
 class UnknownCategoryError(ValueError):
     """語彙に無い値が来た。**黙って別の番号に落とさない。**
@@ -97,7 +115,7 @@ class UnknownCategoryError(ValueError):
 
 @dataclass(frozen=True)
 class Matrix:
-    """モデルに渡す行列。**列の順序は `MODEL_COLUMNS` と同じ。**"""
+    """モデルに渡す行列。**列の順序は `columns`**（v4 なら `MODEL_COLUMNS`）。"""
 
     #: **float32**（`DTYPE`）。行列そのものは 28 日で 4.05 GB になる
     values: Float32
@@ -107,15 +125,31 @@ class Matrix:
         return int(self.values.shape[0])
 
 
+def columns_for(feature_set: str) -> tuple[str, ...]:
+    """版の列の並び：**v4 の列の後ろに、版の族の列**。知らない版は止める。"""
+    return (*MODEL_COLUMNS, *feature_sets.feature_set(feature_set).added_columns)
+
+
+def columns_with(families: Sequence[str]) -> tuple[str, ...]:
+    """v4 の列の後ろに、族の列を足した並び（族は `FAMILIES` の順に並べ直す）。"""
+    return (*MODEL_COLUMNS, *feature_sets.columns_of(families))
+
+
 def categorical_indices(columns: Sequence[str] = MODEL_COLUMNS) -> tuple[int, ...]:
     """カテゴリ列の位置。**LightGBM には位置で渡す**（名前ではなく）。"""
     return tuple(index for index, name in enumerate(columns) if name in CATEGORICAL_COLUMNS)
 
 
-def monotone_constraints(target: str, columns: Sequence[str] = MODEL_COLUMNS) -> tuple[int, ...]:
-    """列ごとの単調制約（`+1` / `0`）。**当てる対象で位置が変わる。**"""
-    wanted = MONOTONE_COLUMNS[target]
-    return tuple(1 if name == wanted else 0 for name in columns)
+def monotone_constraints(
+    target: str, columns: Sequence[str] = MODEL_COLUMNS, *, added: bool = True
+) -> tuple[int, ...]:
+    """列ごとの単調制約（`+1` / `0`）。**当てる対象で位置が変わる。**
+
+    `added` は版で足す列の制約（`ADDED_MONOTONE_COLUMNS`）を入れるか。**外すのは測るだけの回**
+    （段 F の FLG−）。行列にその列が無ければ、どちらでも同じになる。
+    """
+    wanted = {MONOTONE_COLUMNS[target], *([ADDED_MONOTONE_COLUMNS[target]] if added else [])}
+    return tuple(1 if name in wanted else 0 for name in columns)
 
 
 class MatrixOverflowError(ValueError):
@@ -126,7 +160,7 @@ class UnfilledMatrixError(ValueError):
     """確保したのに埋め残した行がある。**`np.empty` の中身は未定義である。**"""
 
 
-def empty(rows: int) -> Matrix:
+def empty(rows: int, columns: Sequence[str] = MODEL_COLUMNS) -> Matrix:
     """**先に置き場所を確保する。** 中身は未定義なので、必ず最後まで埋める。
 
     **素直に書くと `np.column_stack([_column(...) for ...])` になる**が、それは
@@ -134,7 +168,7 @@ def empty(rows: int) -> Matrix:
     ——**山が行列の 2 倍**になる。28 日ぶん（1,688 万行）では 8 GB が 16 GB になり、
     それだけでランナーに載らない（W5 プラン §12 の 168）。
     """
-    return Matrix(values=np.empty((rows, len(MODEL_COLUMNS)), dtype=DTYPE), columns=MODEL_COLUMNS)
+    return Matrix(values=np.empty((rows, len(columns)), dtype=DTYPE), columns=tuple(columns))
 
 
 def fill(into: Matrix, at: int, table: pa.Table, keep: Bools | None = None) -> int:
@@ -153,7 +187,8 @@ def fill(into: Matrix, at: int, table: pa.Table, keep: Bools | None = None) -> i
         raise MatrixOverflowError(
             f"{len(into):,} 行しか確保していないのに {at + rows:,} 行目まで埋めようとしています"
         )
-    for index, name in enumerate(MODEL_COLUMNS):
+    refuse_missing(table, into.columns)
+    for index, name in enumerate(into.columns):
         # **1 列ずつ書き写して、その列はすぐ捨てる**（次の周回で参照が切れる）
         column = _column(table, name)
         into.values[at : at + rows, index] = column if keep is None else column[keep]
@@ -169,16 +204,50 @@ def refuse_unfilled(built: Matrix, at: int) -> None:
         raise UnfilledMatrixError(f"{len(built):,} 行を確保して {at:,} 行しか埋めていません")
 
 
-def build(table: pa.Table, keep: Bools | None = None) -> Matrix:
+def refuse_missing(table: pa.Table, columns: Sequence[str]) -> None:
+    """**行列に入れる列が、表に全部あるか。** 無ければ名前を挙げて止める（先頭のいくつか）。"""
+    present = frozenset(table.column_names)
+    missing = [name for name in columns if name not in present]
+    if missing:
+        raise MissingColumnsError(
+            f"表に {len(missing)} 列がありません（{missing[:UNKNOWN_SAMPLE]}）。"
+            "版で足す列なら、行に付けてから渡します（features/added_columns.py）"
+        )
+
+
+def select(built: Matrix, columns: Sequence[str]) -> Matrix:
+    """行列から列を選ぶ。**前から続く列なら写さない**（v5 の行列から v4 の森の 69 列）。
+
+    比べる森の版が混ざるときに、1 つの行列を作って森ごとに選ぶ（`jobs/fit_lightgbm.py`）。
+    前から続かない選び方（v5-lg の森に、FL と LG のある行列）は写しになる。
+    """
+    wanted = tuple(columns)
+    if wanted == built.columns:
+        return built
+    absent = [name for name in wanted if name not in built.columns]
+    if absent:
+        raise MissingColumnsError(
+            f"行列に {len(absent)} 列がありません（{absent[:UNKNOWN_SAMPLE]}）"
+        )
+    if built.columns[: len(wanted)] == wanted:
+        return Matrix(values=built.values[:, : len(wanted)], columns=wanted)
+    index = [built.columns.index(name) for name in wanted]
+    return Matrix(values=np.ascontiguousarray(built.values[:, index]), columns=wanted)
+
+
+def build(
+    table: pa.Table, keep: Bools | None = None, columns: Sequence[str] = MODEL_COLUMNS
+) -> Matrix:
     """特徴量の表を行列にする。**学習の表でも推論の表でも同じ結果になる。**
 
-    どちらも `MODEL_COLUMNS` を選ぶだけなので、学習の表に余分にある列（ラベル・重み）は
-    自然に落ちる。**足りない列があれば pyarrow が例外にする**（黙って NaN で埋めない）。
+    どちらも `columns`（v4 なら `MODEL_COLUMNS`）を選ぶだけなので、学習の表に余分にある列
+    （ラベル・重み）は自然に落ちる。**足りない列があれば止める**（`refuse_missing`。黙って
+    NaN で埋めない）。
 
     **`empty` に `fill` を 1 回だけ掛けたもの**である（配信はこちらを通る。表が 1 つ
     しかないので分ける意味が無い）。**組み立て方の正は `fill` の 1 か所**にある。
     """
-    built = empty(_rows(table, keep))
+    built = empty(_rows(table, keep), columns)
     fill(built, 0, table, keep)
     return built
 
@@ -193,7 +262,7 @@ def _column(table: pa.Table, name: str) -> Float64:
     if name in VOCABULARIES:
         return _encoded(table, name)
     values = table.column(name).combine_chunks()
-    if SCHEMA.field(name).type == pa.bool_():
+    if name in _BOOL_COLUMNS:
         # **真偽は 0/1、NULL は NaN。** `to_numpy` は NULL を含むと object になるので、
         # 先に float へ落としてから numpy に渡す
         floats = values.cast(pa.float64()).to_numpy(zero_copy_only=False)

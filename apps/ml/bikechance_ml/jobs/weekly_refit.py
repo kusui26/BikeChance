@@ -62,7 +62,8 @@ from bikechance_ml.baselines import artifact as baseline_artifact
 from bikechance_ml.config import read_config, read_storage_config
 from bikechance_ml.eval import harness
 from bikechance_ml.eval.report import render_markdown
-from bikechance_ml.features.grid import features_path, jst_date
+from bikechance_ml.features import feature_sets, profile
+from bikechance_ml.features.grid import features_path, jst_date, profile_path
 from bikechance_ml.io.infer_client import open_infer_client
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
 from bikechance_ml.jobs import (
@@ -71,6 +72,7 @@ from bikechance_ml.jobs import (
     dry_run,
     evaluate_baselines,
     fit_baseline,
+    profile_days,
     recording,
     refit_gate,
     refit_record,
@@ -372,7 +374,11 @@ def composite_request(
 
 
 def trial_parts(env: Env, fitted: refit_record.Fitted, serving: refit_record.Serving) -> Path:
-    """試しの形の部品置き場。**B3 は手元の版、森・門の表・学習サンプルは Storage から写す。**"""
+    """試しの形の部品置き場。**B3 は手元の版、森・門の表・学習サンプルは Storage から写す。**
+
+    **森が v5 なら、境目の測りが読む日次の表も写す**（`build_composite.with_added`。無い日は
+    写さない——Storage を読む回と同じく飛ばす）。
+    """
     local = env.options.out / "parts"
     forest = serving.composite.lightgbm.model_version
     target = local / baseline_artifact.artifact_path(fitted.version)
@@ -385,7 +391,25 @@ def trial_parts(env: Env, fitted: refit_record.Fitted, serving: refit_record.Ser
     )
     for bucket, path in copies:
         copy_object(env.port, bucket, path, local / path)
+    for path in daily_paths(serving.composite.lightgbm.feature_set, env.options.day):
+        copy_if_present(env.port, PARQUET_BUCKET, path, local / path)
     return local
+
+
+def daily_paths(feature_set: str, day: date) -> tuple[str, ...]:
+    """境目の測りが読む日次の表のパス（森が v4 なら無い）。**測る日は学習サンプルの日**。"""
+    families = feature_sets.families_for(feature_set)
+    days = profile_days.needed_days((day,), families)
+    return tuple(profile_path(one, profile.DAILY_NAME) for one in days)
+
+
+def copy_if_present(port: RefitPort, bucket: str, path: str, target: Path) -> None:
+    """在れば写す。**無い日次は写さない**（測る側が飛ばす。補間しない）。"""
+    body = port.download(bucket, path)
+    if body is None:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(body)
 
 
 def copy_object(port: RefitPort, bucket: str, path: str, target: Path) -> None:
