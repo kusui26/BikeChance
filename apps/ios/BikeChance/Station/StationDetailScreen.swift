@@ -119,7 +119,7 @@ struct StationDetailScreen: View {
     }
 
     /// 借りる／返す。**この下の「これから」と「ふだん」が、選んだほうの話になる。**
-    /// 切り替えるために取りに行くことは無い（応答に両方の確率が入っている）。
+    /// 切り替えに要る確率は、もう応答に両方入っている。
     private var intentSection: some View {
         Section {
             Picker("したいこと", selection: $intent) {
