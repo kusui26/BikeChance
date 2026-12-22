@@ -123,6 +123,14 @@ struct CreditsScreen: View {
     }
 }
 
+/// クレジットの 1 行。**地図の下と、行き先を選ぶ画面の下で同じ文言**にする。
+struct CreditLabel: View {
+    var body: some View {
+        Label("データについて（公共交通オープンデータセンター / CC BY 4.0）", systemImage: "info.circle")
+            .font(.caption2)
+    }
+}
+
 /// 地図の下に常時出す 1 行のクレジット。**地図を見ているあいだも表示義務を満たす。**
 struct CreditFooter: View {
     @Binding var showsCredits: Bool
@@ -131,8 +139,7 @@ struct CreditFooter: View {
         Button {
             showsCredits = true
         } label: {
-            Label("データについて（公共交通オープンデータセンター / CC BY 4.0）", systemImage: "info.circle")
-                .font(.caption2)
+            CreditLabel()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(.regularMaterial, in: Capsule())
