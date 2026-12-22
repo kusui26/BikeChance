@@ -158,18 +158,26 @@ extension ForecastOutlook {
 
     /// いまの台数と、いちばん近い棒が食い違って見えるか。
     ///
+    /// * **0 台なのに、借りられそう**（「余裕を持って」以上）
+    /// * **台数があるのに、借りられない見込みのほうが高い**（50% 未満）。1 台で 55% は「着く頃には
+    ///   無いかもしれない」という自然な予測なので、食い違いに数えない
+    ///
     /// **予測の基の観測より後に台数が変わったときだけ言う。** 変わっていないのに 0 台と 75% が
     /// 並ぶのは「いまは無いが、着く頃には戻る」という予測そのもので、言うことは無い
-    /// （12/22 16:53 の 712 ポートでは、食い違いの 24 件すべてで台数が後から変わっていた）。
+    /// （12/22 に測った。`docs/261222_PLAN_UI_UX.md` の付録 A）。
     private static func changedNote(
         count: Int?, lastChangedAt: Date, timeline: ForecastTimeline?
     ) -> String? {
         guard let count, let timeline, let nearest = timeline.points.first,
             lastChangedAt > timeline.observedAt
         else { return nil }
-        let looksAvailable = nearest.display.band != .low
-        return (count > 0) == looksAvailable ? nil : changedText
+        let contradicts =
+            count == 0 ? nearest.display.band != .low : nearest.display.percent < evenPercent
+        return contradicts ? changedText : nil
     }
+
+    /// 五分五分（%）。
+    private static let evenPercent = 50
 
     /// 予測が基づく観測の時刻。**大きな字（地図の行）と棒（詳細の応答）は別に届く**ので、
     /// 基の観測が違うことがある。違えば両方を言う。
