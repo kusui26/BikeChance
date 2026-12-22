@@ -39,11 +39,13 @@ from bikechance_ml.config import read_storage_config
 from bikechance_ml.features import build, neighbors, profile, static, weather
 from bikechance_ml.features.constants import LOOKAHEAD_HOURS, LOOKBACK_HOURS
 from bikechance_ml.features.grid import (
+    NOT_READY_REASON,
     features_path,
     jst_yesterday,
     parquet_hours,
     profile_path,
     reference_path,
+    window_ready_at,
 )
 from bikechance_ml.features.reference import SystemReference
 from bikechance_ml.features.reference_snapshot import (
@@ -303,6 +305,30 @@ def build_and_upload(source: FeaturesPort, day: date, cache: Path | None = None)
     return made
 
 
+def not_ready_detail(day: date, now: datetime) -> dict[str, object] | None:
+    """**窓の Parquet がまだ畳まれていない時刻なら**、閉じる記録の中身を返す（所見 259）。"""
+    ready_at = window_ready_at(day)
+    if now >= ready_at:
+        return None
+    return {"date": day.isoformat(), "reason": NOT_READY_REASON, "ready_at": ready_at.isoformat()}
+
+
+def skip_if_not_ready(source: FeaturesPort, day: date, now: datetime) -> bool:
+    """早すぎる回は**何も作らず置かず**、`skipped` で閉じる（W16 プランの W16-02）。
+
+    **前の完全な版を上書きしない。** `skipped` は済みと数えないので（見張りも PR D の
+    起こす回も `ok` だけを読む）、後の回がやり直す。`failed` にしないのは、日付をまたいだ
+    定時のたびに警報が鳴るから。
+    """
+    detail = not_ready_detail(day, now)
+    if detail is None:
+        return False
+    run_id = recording.started_quietly(source, JOB_NAME)
+    recording.record_quietly(source, run_id, "skipped", detail)
+    print(json.dumps({**detail, "uploaded": False}, ensure_ascii=False, indent=2))
+    return True
+
+
 def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="学習サンプルを 1 日ぶん作る")
     parser.add_argument("--date", default=None, help="JST の暦日（既定は昨日）")
@@ -320,6 +346,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     cache = Path(options.cache) if options.cache else None
 
     with open_storage(read_storage_config()) as source:
+        if options.upload and skip_if_not_ready(source, day, datetime.now(UTC)):
+            return 0
         # **記録するのは置いたときだけ。** 手元の試し打ちで `job_runs` を汚さない
         made = (
             build_and_upload(source, day, cache)
