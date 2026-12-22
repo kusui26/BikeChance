@@ -351,12 +351,14 @@ struct ContractTests {
         let feeds = response.feedIndex()
         let arrival = try #require(response.forecastArrival)
         for station in missing {
-            let detail = StationDetail(
-                station: station, feed: feeds[station.systemID], attribution: nil,
-                arrival: arrival, now: response.generatedAt)
+            let feed = feeds[station.systemID]
             // **「いまは予測できません」と出す。理由は言わない**
-            #expect(detail.forecast == .unavailable(ForecastState.unavailableText))
+            let forecast = ForecastState.make(
+                station: station, feed: feed, intent: .borrow, arrival: arrival)
+            #expect(forecast == .unavailable(ForecastState.unavailableText))
             // **台数は出る**（現在値は別の情報）
+            let detail = StationDetail(
+                station: station, feed: feed, attribution: nil, now: response.generatedAt)
             #expect(detail.facts.first { $0.label == "座標" } != nil)
             #expect(detail.availability.count == 2)
         }
@@ -367,13 +369,13 @@ struct ContractTests {
         let plain = try Self.decode(StationsResponse.self, "stations")
         let withForecast = try Self.decode(StationsResponse.self, "stations_arrival")
         let feeds = withForecast.feedIndex()
-        let arrival = withForecast.forecastArrival
+        #expect(withForecast.forecastArrival != nil, "前提：到着を選んだ応答")
         let byID = Dictionary(plain.stations.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for station in withForecast.stations {
             guard let before = byID[station.id] else { continue }
             let detail = StationDetail(
                 station: station, feed: feeds[station.systemID], attribution: nil,
-                arrival: arrival, now: withForecast.generatedAt)
+                now: withForecast.generatedAt)
             let plainDetail = StationDetail(
                 station: before, feed: feeds[before.systemID], attribution: nil,
                 now: plain.generatedAt)
@@ -439,23 +441,23 @@ struct ContractTests {
         #expect(curve.arrival(at: curve.horizonsMinutes.count) == nil)
     }
 
-    @Test("**直近 24 時間は 24 件を超えない**（進行中の時間は入らない）")
-    func recentFitsInADay() throws {
-        let response = try Self.decode(StationDetailResponse.self, "station_detail")
-        #expect(response.recent.count <= 24)
-        #expect(response.recent.isEmpty == false)
-        // 古い順。グラフは左から右に時間が流れる
-        #expect(response.recent == response.recent.sorted { $0.hourStart < $1.hourStart })
-        #expect(response.recent.allSatisfy { $0.count > 0 })
+    @Test("**直近 24 時間（`recent`）には頼らない**（在っても無くても、同じに読める。D-58）")
+    func doesNotDependOnTheRecentHours() throws {
+        let raw = try Self.fixture("station_detail")
+        var object = try #require(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        #expect((object["recent"] as? [Any])?.isEmpty == false, "前提：サーバーは返している")
+        object["recent"] = nil
+        let without = try V1Client.makeDecoder().decode(
+            StationDetailResponse.self, from: try JSONSerialization.data(withJSONObject: object))
+        #expect(without == (try Self.decode(StationDetailResponse.self, "station_detail")))
     }
 
     @Test("**予測の無いポートでも 200 でデコードできる**（欄ごと nil。契約 2）")
     func decodesAStationWithoutAForecast() throws {
         let response = try Self.decode(StationDetailResponse.self, "station_detail_no_forecast")
         #expect(response.forecastCurve == nil)
-        // 予測が無くても現在値と実績は返る
+        // 予測が無くても現在値は返る
         #expect(response.station.capacityEstimate != nil)
-        #expect(response.recent.isEmpty == false)
     }
 
     @Test("**地図の応答にも `capacity_est` が載る**（0045）")
@@ -689,7 +691,6 @@ struct ContractTests {
         #expect(values.allSatisfy { (0...1).contains($0) })
         // 傾向を足しても、ほかの欄はそのまま届く
         #expect(response.forecastCurve != nil)
-        #expect(response.recent.isEmpty == false)
     }
 
     @Test("**同じ曜日種別の日は同じ値**（曜日 × 時間の表。来週の木曜も今日と同じ＝予測ではない）")

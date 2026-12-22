@@ -112,7 +112,7 @@ public struct TripEndpoint: Equatable, Sendable {
             station: station, feed: feed, intent: intent, arrival: at,
             locale: locale, timeZone: timeZone)
         self.count = Availability(
-            title: intent.verb,
+            intent: intent,
             value: station.countText(for: intent, freshness: freshness),
             caution: station.stopNote(for: intent)
         )
