@@ -128,17 +128,20 @@ xcrun simctl launch booted app.bikechance.BikeChance
 1. **メインの作業場所を最新の main に進める**：Xcode で開いているのは `~/Developer/BikeChance` の作業場所で、
    ほかの作業木ではない。そこで `git switch main` と `git pull --ff-only` を済ませてから開く
    （**2026-11-12 は 11/2 の main のままアーカイブし、新しい画面の無いビルドを上げて作り直した**）
-2. **Archive**：実行先を **Any iOS Device (arm64)** にして Product → Archive。
+2. **Xcode の版を見る**（Xcode → About Xcode）：いまは **27.3**（開発プランの D-59）。App Store の更新で
+   上がっていたら、アーカイブの前に `ios.yml` の版も合わせて CI を通す（**2026-12-23 は Mac の Xcode だけが
+   26.6 → 27.3 に上がり、CI を通ったコードがアーカイブで止まった**）
+3. **Archive**：実行先を **Any iOS Device (arm64)** にして Product → Archive。
    終わると Organizer（Window → Organizer → Archives）に並ぶ。**Product メニューの「Archive」のすぐ下の
    「Xcode Cloud」を選ばない**——Xcode Cloud（Apple のクラウドのビルド）を始める道で、
    「Grant Access to Your Source Code」（GitHub への権限）の画面に進む（2026-10-22 の M5 で一度入った。使わない）
-3. **確かめる**：Organizer に並んだ Archive の作成時刻が、手順 1 の後であること（古いコードのまま
+4. **確かめる**：Organizer に並んだ Archive の作成時刻が、手順 1 の後であること（古いコードのまま
    アーカイブしていないか）。任意で、Archive を右クリック（Control クリック）→ **Generate Privacy Report** で、
    集めるデータが**おおよその位置（Coarse Location）と製品の操作（Product Interaction）の 2 つ**（どちらも
    ユーザーに連結しない・トラッキングに使わない・目的はアプリの機能）であることを見る。App Store Connect の
    プライバシーの回答と同じ中身になる（W7-07、開発プランの D-43）。**Validate App** で、上げる前の自動の
    検証だけを先に通せる
-4. **アップロード**：**Distribute App** → **App Store Connect** → Distribute。いまの Xcode では、以前の
+5. **アップロード**：**Distribute App** → **App Store Connect** → Distribute。いまの Xcode では、以前の
    「TestFlight & App Store」がこの名前になっている（内部・外部のテストにも申請にも使えるビルド。2026-10-22 の M5）。
    この選択肢は**ビルド番号を Xcode が付け直す**ので、リポジトリの `CURRENT_PROJECT_VERSION`（1）を
    毎回上げなくてよい（同じバージョン `MARKETING_VERSION` の中で、アップロードごとに違う番号が要る）。
@@ -146,10 +149,10 @@ xcrun simctl launch booted app.bikechance.BikeChance
    （その回のビルドは申請に使えない）。**Apple Developer Program の使用許諾契約が更新されていると、署名の段で
    止まる**（ログは `403` の `PLA_NOT_ACCEPTED`、画面の表示は「No signing certificate "iOS Distribution"」）。
    developer.apple.com の Account で同意してから、Distribute をやり直す（2026-11-12）
-5. **グループに足す**：処理が終わると（数分〜数十分）App Store Connect の TestFlight にビルドが出る。
+6. **グループに足す**：処理が終わると（数分〜数十分）App Store Connect の TestFlight にビルドが出る。
    **Internal Testing のグループには自動では届かない**（自動配布に印を付けてあるが、2026-10-22 の M5 では
    入らなかった）——**TestFlight → Internal Testing の自分のグループ → ビルドの「＋」から、今日のビルドを足す**
-6. **入れる**：iPhone の TestFlight アプリで「アップデート」（初めてなら「インストール」）→ 開く。
+7. **入れる**：iPhone の TestFlight アプリで「アップデート」（初めてなら「インストール」）→ 開く。
    TestFlight の版は、ホーム画面の名前の前にオレンジの点が付く
 
 手順の元は Apple の「Distributing your app for beta testing and releases」。メニューや
