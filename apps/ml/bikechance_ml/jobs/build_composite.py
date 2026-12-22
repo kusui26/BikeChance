@@ -47,9 +47,11 @@ from bikechance_ml.eval import border
 from bikechance_ml.eval import gates as judging
 from bikechance_ml.eval.dataset import BUCKET_LABELS, TARGETS
 from bikechance_ml.eval.split import runs_text
+from bikechance_ml.features import added_columns, feature_sets
 from bikechance_ml.features.constants import HORIZONS_MIN
 from bikechance_ml.features.grid import JST, features_path
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
+from bikechance_ml.jobs import profile_days
 from bikechance_ml.jobs.cards import LABEL_PATTERN, card_reference, expand
 from bikechance_ml.models import artifact as lightgbm_artifact
 from bikechance_ml.models import composite, registry
@@ -222,15 +224,38 @@ def _refuse_other_names(made: composite.CompositeArtifact, request: Request) -> 
 def measure_border(
     source: ComposePort, request: Request, made: composite.CompositeArtifact
 ) -> border.Border:
-    """境目の差（§5.10）。**B3 の最終学習日**の学習サンプルで、両系統の全行に出す。"""
+    """境目の差（§5.10）。**B3 の最終学習日**の学習サンプルで、両系統の全行に出す。
+
+    **森が v5 なら、行に v5 の列を付けてから歩く**（その日の前日の版。`with_added`。D-54）。
+    """
     day = request.measure_day or date.fromisoformat(max(made.b3.train_days))
     body = read_object(source, request.local, PARQUET_BUCKET, features_path(day))
-    table = pq.read_table(pa.BufferReader(body))
+    table = with_added(
+        pq.read_table(pa.BufferReader(body)),
+        made.lightgbm.feature_set,
+        day,
+        profile_days.daily_reader(None if request.local else source, request.local),
+    )
     tables = {
         system_id: table.filter(pc.equal(table.column("system_id"), system_id))
         for system_id in made.b3.systems
     }
     return border.measure(made, datetime.combine(day, MEASURE_TIME, tzinfo=JST), tables)
+
+
+def with_added(
+    table: pa.Table, feature_set: str, day: date, read: profile_days.ReadDaily
+) -> pa.Table:
+    """森の版が足す列を、**`day` の前日の版**のプロファイルから付ける（v4 ならそのまま）。
+
+    日次の表は `[day − 84, day − 1]` を読む（無い日は飛ばす。当てはめと同じ `profile_days`）。
+    付けないと、v5 の森を配っている週の当てはめ直しが、列の無い表で止まる（計画の §16.4）。
+    """
+    families = feature_sets.families_for(feature_set)
+    if not families:
+        return table
+    profiles = next(profile_days.day_profiles(read, (day,), families))
+    return added_columns.attach(table, families, profiles)
 
 
 # ── 書く・置く ────────────────────────────────────────────────

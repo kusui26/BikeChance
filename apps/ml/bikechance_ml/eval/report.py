@@ -46,6 +46,7 @@ def render_markdown(
     generator: str = "evaluate_baselines",
     *,
     weather: Mapping[date, Coverage],
+    feature_set: str = FEATURE_SET,
 ) -> str:
     """1 回の評価を Markdown にする。
 
@@ -54,12 +55,14 @@ def render_markdown(
 
     `weather` は**必ず渡す**（既定値を置かない）。省けるようにすると、次に評価を足す
     人が省いて、また「同じ `v3` なのに中身が違う表」が出る（§8.5.3）。
+
+    `feature_set` は**候補の森の特徴量の版**（v5 の列を足して当てはめた回は v5。D-54）。
     """
     lines = [
         f"# {title}",
         "",
         f"- **生成**：{datetime.now(UTC).astimezone(JST):%Y-%m-%d %H:%M} JST"
-        f"（`bikechance_ml.jobs.{generator}`、`feature_set = {FEATURE_SET}`）",
+        f"（`bikechance_ml.jobs.{generator}`、`feature_set = {feature_set}`）",
         f"- **分割**：{outcome.split.describe()}",
         f"- **件数**：学習 {outcome.n_fit:,} 行 / 検証 {outcome.n_eval:,} 行",
         *_baseline_line(outcome),

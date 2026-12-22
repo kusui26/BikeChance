@@ -37,7 +37,7 @@ from bikechance_ml.eval import candidates, gates, harness, rain_bands
 from bikechance_ml.eval.candidates import Candidate, ForestFacts, Importance
 from bikechance_ml.eval.dataset import BUCKET_LABELS, TARGETS, Samples, to_samples
 from bikechance_ml.eval.split import DaySplit, mask_of, split_days
-from bikechance_ml.features import coverage
+from bikechance_ml.features import coverage, feature_sets
 from bikechance_ml.features.arrays import Float32
 from bikechance_ml.features.fingerprint import Fingerprint
 from bikechance_ml.features.schema import WEATHER_COLUMNS
@@ -135,6 +135,13 @@ def test_the_stress_rows_are_capped_by_the_real_rows() -> None:
 
 
 # ── 本物の LightGBM で育てる ──────────────────────────────────
+class Unbinned:
+    """`Dataset` の代わり（森を差し替えたテストで使う）。**ラベルの付け替えだけを受ける**（L1）。"""
+
+    def set_label(self, label: object) -> None:
+        del label
+
+
 def _dataset(rows: int = 4_000) -> lgb.Dataset:
     """**本番と同じ列・カテゴリの位置**の小さな `Dataset`（`test_model_artifact` と同じ作り）。"""
     values = _features(rows, 20260927)
@@ -585,11 +592,12 @@ def test_a_missing_day_inside_the_window_is_told_and_skipped(
 def test_the_fit_matrix_is_built_once_for_all_candidates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """**学習の行列は 1 度だけ、`Dataset` はターゲットごとに 1 つ**（候補が 2 つでも）。
+    """**学習の行列も `Dataset` も 1 度だけ**（候補が 2 つでも、ターゲットが 2 つでも。L1）。
 
-    ターゲットで違うのはラベルと重みだけ、候補で違うのは本数と学習率だけである。
+    ターゲットで違うのはラベルだけ、候補で違うのは本数と学習率だけである。
     作り直すと、**28 日ぶんで 4 GB の組み立て**やビン分けを何度も払う（§12 の 168）。
-    **答えは変わらないので、数えないと気づけない。**
+    **答えは変わらないので、数えないと気づけない。** ターゲットの間ではラベルを付け替える
+    （同じ森が出ることは `tests/test_fit_dataset.py`）。
 
     **日ごとに行数を変える。** 同じ行数の日を並べると、**検証と学習を取り違えても
     同じ数**になり、確保の回数しか見られない（故意に取り違えたら素通りした）。
@@ -598,18 +606,33 @@ def test_the_fit_matrix_is_built_once_for_all_candidates(
     samples, split = fit.prepare(opened, eval_days=1, purge_days=1, allow_mixed_weather=False)
     reserved: list[int] = []
     datasets: list[str] = []
+    labels: list[int] = []
     grown: list[tuple[str, Candidate]] = []
     original = matrix.empty
 
-    def counted(rows: int) -> matrix.Matrix:
+    def counted(rows: int, columns: Sequence[str] = matrix.MODEL_COLUMNS) -> matrix.Matrix:
         reserved.append(rows)
-        return original(rows)
+        return original(rows, columns)
 
-    def dataset(built: matrix.Matrix, samples: Samples, mask: object, target: object) -> str:
+    @dataclass
+    class Relabeled:
+        """ラベルの付け替えを数える `Dataset` の代わり。"""
+
+        def set_label(self, label: object) -> None:
+            labels.append(len(np.asarray(label)))
+
+    def dataset(built: matrix.Matrix, samples: Samples, mask: object, target: object) -> Relabeled:
         datasets.append(getattr(target, "name", ""))
-        return "dataset"
+        return Relabeled()
 
-    def growing(data: object, target: object, one: Candidate, blocks: object) -> fit.Grown:
+    def growing(
+        data: object,
+        target: object,
+        one: Candidate,
+        blocks: object,
+        tuning: object = None,
+        columns: object = None,
+    ) -> fit.Grown:
         grown.append((getattr(target, "name", ""), one))
         return fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
 
@@ -627,7 +650,8 @@ def test_the_fit_matrix_is_built_once_for_all_candidates(
     assert reserved == [opened.rows[split.evaluate[0]], opened.rows[split.fit[0]]], (
         f"行列を {len(reserved)} 回確保しています（検証と学習で 2 回のはず）"
     )
-    assert datasets == ["bike", "dock"], "Dataset はターゲットごとに 1 つのはず"
+    assert datasets == ["bike"], "Dataset は 2 ターゲットで 1 つのはず（L1）"
+    assert labels == [opened.rows[split.fit[0]]] * 2, "ターゲットごとにラベルを付け替えるはず"
     assert grown == [(target, one) for target in ("bike", "dock") for one in pair]
 
 
@@ -658,7 +682,7 @@ def test_the_reference_b3_reaches_the_harness(
 
     same = fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
     monkeypatch.setattr(fit, "grow", lambda *args: same)
-    monkeypatch.setattr(fit, "dataset_for", lambda *args: None)
+    monkeypatch.setattr(fit, "dataset_for", lambda *args: Unbinned())
     monkeypatch.setattr(harness, "run", spy)
     fitted = fit.fit_and_score(opened, samples, split, FromSamples(), (CANDIDATE,))
     assert seen == [split.fit[-7:]]
@@ -717,6 +741,8 @@ def test_the_run_reads_the_profiles_by_default(
         climate_source: climatology.Source,
         wanted: Sequence[Candidate],
         compared: object = None,
+        tuning: object = None,
+        profiles: object = None,
     ) -> fit.Fitted:
         handed.append(climate_source)
         return _fitted(1.0, 1.0, 1.0)
@@ -1236,7 +1262,8 @@ def test_a_compared_forest_is_read_like_the_serving_side() -> None:
     """**登録簿で引き、成果物を照合して読む**。列の名前は「森 版」。"""
     loaded = fit.load_compared(_models(body=lightgbm_artifact.to_bytes(ARTIFACT)), (OLD,))
     assert list(loaded) == [COMPARED]
-    assert set(loaded[COMPARED]) == set(ARTIFACT.forests)
+    assert set(loaded[COMPARED].forests) == set(ARTIFACT.forests)
+    assert loaded[COMPARED].feature_set == feature_sets.V4, "森が見る列の並びも持ち帰る"
     assert fit.load_compared(_models(), ()) == {}, "頼まれなければ何も読まない"
 
 
@@ -1275,9 +1302,14 @@ def test_a_compared_forest_is_measured_on_the_same_rows(
     samples, split = fit.prepare(opened, eval_days=1, purge_days=1, allow_mixed_weather=False)
     same = fit.Grown(ARTIFACT.forests["bike"], fit.Checked(0, 0.0), ())
     monkeypatch.setattr(fit, "grow", lambda *args: same)
-    monkeypatch.setattr(fit, "dataset_for", lambda *args: None)
+    monkeypatch.setattr(fit, "dataset_for", lambda *args: Unbinned())
     fitted = fit.fit_and_score(
-        opened, samples, split, FromSamples(), (CANDIDATE,), {COMPARED: ARTIFACT.forests}
+        opened,
+        samples,
+        split,
+        FromSamples(),
+        (CANDIDATE,),
+        {COMPARED: fit.ComparedForest(ARTIFACT.forests, feature_sets.V4)},
     )
     assert COMPARED in fitted.outcome.models
     assert fitted.compared == (COMPARED,)

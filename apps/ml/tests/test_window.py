@@ -327,6 +327,6 @@ def test_an_unfilled_matrix_stops(
     学習に入る**——確率だけが静かに変わる。
     """
     opened, _ = distinct
-    monkeypatch.setattr(window, "rows_of", lambda one, days: len(one) + 1)
+    monkeypatch.setattr(window, "rows_of", lambda one, days, keep=None: len(one) + 1)
     with pytest.raises(matrix.UnfilledMatrixError):
         window.matrix_of(opened, opened.days)

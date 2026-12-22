@@ -22,10 +22,14 @@
 **読んだバイト列の SHA-256 も持って帰れる**（`fingerprints`。W6-17、開発プラン §7.5）。
 `features/` は同じパスで作り直すことがあるので（J1）、**パスだけでは「どのバイト列から
 当てはめたか」が残らない。**
+
+**版で足す列（v5 の FL・LG）は、3 で日ごとに付ける**（`Added`。開発プランの D-54）。学習
+サンプルは v4 のまま読み、その日の前日の版のプロファイルを日次の表から作って
+（`jobs/profile_days.py`）、行の後ろに足す（`features/added_columns.py`）。
 """
 
 import io
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -35,10 +39,12 @@ import pyarrow.parquet as pq
 
 from bikechance_ml.eval.dataset import NEEDED_COLUMNS, Samples, merge, to_chunk
 from bikechance_ml.features import coverage, fingerprint
+from bikechance_ml.features.added_columns import KEY_COLUMNS, attach
+from bikechance_ml.features.arrays import Bools
 from bikechance_ml.features.grid import features_path
 from bikechance_ml.features.schema import WEATHER_COLUMNS
 from bikechance_ml.io.supabase import SupabaseIo
-from bikechance_ml.jobs import climate
+from bikechance_ml.jobs import climate, profile_days
 from bikechance_ml.models import matrix
 
 #: 1 日ぶんを取る口。**無い日は `None`**（飛ばす。補間しない）。
@@ -47,6 +53,14 @@ type ReadDay = Callable[[date], bytes | None]
 
 class NoSamplesError(RuntimeError):
     """1 日ぶんも読めなかった。"""
+
+
+@dataclass(frozen=True)
+class Added:
+    """行列に足す族（v5 の FL・LG）と、その源の日次の表を取る口。"""
+
+    families: tuple[str, ...]
+    read_daily: profile_days.ReadDaily
 
 
 @dataclass(frozen=True)
@@ -123,23 +137,51 @@ def samples_of(window: Window) -> Samples:
     return merge([to_chunk(_open(window.bodies[day], NEEDED_COLUMNS)) for day in window.days])
 
 
-def matrix_of(window: Window, days: Sequence[date]) -> matrix.Matrix:
+def matrix_of(
+    window: Window,
+    days: Sequence[date],
+    keep: Mapping[date, Bools] | None = None,
+    added: Added | None = None,
+) -> matrix.Matrix:
     """その日ぶんだけの行列。**1 日読んでは区間を埋めて捨てる**（§12 の 168）。
 
     **窓に無い日を渡せない**（`rows_of` が `KeyError` で止まる）。黙って短い行列を
     作ると、**埋め残した行がゴミのまま学習に入る**。
+
+    `keep` は**薄めた日の残す行**（`models/thinning.py`。`docs/261219_PLAN_memory.md` §4.3）。
+    載っていない日は全部の行を使う。**場所は残す行のぶんだけ確保する。**
+
+    `added` は**版で足す族**（v5）。列は v4 の後ろに付く（`matrix.columns_with`）。
     """
-    built = matrix.empty(rows_of(window, days))
+    chosen = keep or {}
+    families = () if added is None else added.families
+    built = matrix.empty(rows_of(window, days, chosen), matrix.columns_with(families))
     at = 0
-    for day in days:
-        at = matrix.fill(built, at, _open(window.bodies[day], matrix.MODEL_COLUMNS))
+    for day, table in zip(days, _day_tables(window, days, added), strict=True):
+        at = matrix.fill(built, at, table, chosen.get(day))
     matrix.refuse_unfilled(built, at)
     return built
 
 
-def rows_of(window: Window, days: Sequence[date]) -> int:
-    """その日ぶんの行数の合計。**読めなかった日を混ぜたら止まる。**"""
-    return sum(window.rows[day] for day in days)
+def _day_tables(window: Window, days: Sequence[date], added: Added | None) -> Iterator[pa.Table]:
+    """日ごとの表（`days` の順）。**族があれば、その日の前日の版から列を足す。**"""
+    if added is None or not added.families:
+        for day in days:
+            yield _open(window.bodies[day], matrix.MODEL_COLUMNS)
+        return
+    opened = (
+        *matrix.MODEL_COLUMNS,
+        *(name for name in KEY_COLUMNS if name not in matrix.MODEL_COLUMNS),
+    )
+    profiles = profile_days.day_profiles(added.read_daily, days, added.families)
+    for day, one in zip(days, profiles, strict=True):
+        yield attach(_open(window.bodies[day], opened), added.families, one)
+
+
+def rows_of(window: Window, days: Sequence[date], keep: Mapping[date, Bools] | None = None) -> int:
+    """その日ぶんの行数の合計（薄めた日は残す行の数）。**読めなかった日を混ぜたら止まる。**"""
+    chosen = keep or {}
+    return sum(window.rows[day] if day not in chosen else int(chosen[day].sum()) for day in days)
 
 
 def _weather_only(body: bytes) -> pa.Table:

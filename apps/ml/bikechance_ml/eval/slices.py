@@ -139,7 +139,12 @@ def by_time_of_day(samples: Samples, target: Target) -> Iterator[Slice]:
 
 def target_hour(samples: Samples) -> Int16:
     """到着時刻（`t + h`）の JST の時。**日をまたいでも 0 に戻る。**"""
-    minute = (samples.minute_of_day.astype(np.int32) + samples.h_min) % _MINUTES_PER_DAY
+    return hour_of_arrival(samples.minute_of_day, samples.h_min)
+
+
+def hour_of_arrival(minute_of_day: Int16, h_min: Int16) -> Int16:
+    """`target_hour` の中身。**予測の表から数える側**（`analysis/study_compare.py`）も通す。"""
+    minute = (minute_of_day.astype(np.int32) + h_min) % _MINUTES_PER_DAY
     return np.asarray(minute // 60, dtype=np.int16)
 
 

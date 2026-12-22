@@ -376,11 +376,14 @@ def to_predictor(composite: CompositeArtifact) -> CompositePredictor:
 def _walk_forest(
     forest: lightgbm_artifact.LightGbmArtifact, walks: Mapping[str, Bools], table: pa.Table
 ) -> dict[str, Float64]:
-    """**選んだ行だけ**森を歩く。行列は両ターゲットの和の行で 1 回だけ作る。"""
+    """**選んだ行だけ**森を歩く。行列は両ターゲットの和の行で 1 回だけ作る。
+
+    列は**森の成果物の並び**（v5 の森なら、表に v5 の列が要る。D-54）。
+    """
     union = np.logical_or.reduce(list(walks.values()), initial=False)
     if not bool(np.any(union)):
         return {}
-    built = build_matrix(table, keep=np.asarray(union, dtype=np.bool_))
+    built = build_matrix(table, keep=np.asarray(union, dtype=np.bool_), columns=forest.columns)
     place = np.cumsum(union) - 1
     return {
         name: tree.probability(forest.forests[name], built.values[place[rows]])

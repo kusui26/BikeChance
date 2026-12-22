@@ -18,6 +18,7 @@ import io
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from typing import Protocol
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -54,7 +55,13 @@ def source_for(
     return found if found is not None else climatology.FromSamples()
 
 
-def read_bytes(source: SupabaseIo | None, path: str, local: Path | None) -> bytes | None:
+class Downloads(Protocol):
+    """Storage から 1 つ取る口だけ（`SupabaseIo` も、合成器の口 `ComposePort` も満たす）。"""
+
+    def download(self, bucket: str, path: str) -> bytes | None: ...
+
+
+def read_bytes(source: Downloads | None, path: str, local: Path | None) -> bytes | None:
     """Storage か、`--local` のミラーから 1 つ読む。**無ければ `None`。**
 
     **学習サンプルも同じ規約で読む**（`evaluate_baselines._one_day`）。`--local` の下は
