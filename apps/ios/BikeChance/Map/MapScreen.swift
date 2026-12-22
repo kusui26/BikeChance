@@ -81,7 +81,7 @@ struct MapScreen: View {
                         feed: feeds[latest.systemID],
                         attribution: attributions[latest.systemID],
                         attributionPreface: attributionPreface,
-                        intent: model.intent,
+                        intent: $model.intent,
                         arrival: forecastArrival,
                         now: now,
                         favorites: favorites

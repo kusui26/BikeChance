@@ -171,6 +171,91 @@ struct StationDetailModelTests {
         #expect(model.state == .loading)
     }
 
+    /// `waits` 回待ったら、画面が消えたことにする。**待った秒数も記録する。**
+    @MainActor
+    final class Waiter {
+        var intervals: [TimeInterval] = []
+        let waits: Int
+
+        init(waits: Int) { self.waits = waits }
+
+        func wait(_ interval: TimeInterval) throws {
+            intervals.append(interval)
+            if intervals.count >= waits { throw CancellationError() }
+        }
+    }
+
+    static func keepFresh(
+        _ model: StationDetailModel, _ responder: Responder, waiter: Waiter, wanted: Date? = nil
+    ) async {
+        await model.keepFresh(
+            client: responder.client(), system: "docomo-cycle", stationID: "1", wanted: wanted,
+            wait: { try waiter.wait($0) })
+    }
+
+    /// 基の観測だけを変えた応答。
+    static func based(on observed: String) throws -> Result<(Int, Data), Error> {
+        let raw = try ContractTests.fixture("station_detail")
+        var object = try #require(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        var curve = try #require(object["forecast_curve"] as? [String: Any])
+        curve["base_observed_at"] = observed
+        object["forecast_curve"] = curve
+        return .success((200, try JSONSerialization.data(withJSONObject: object)))
+    }
+
+    @Test("**開いたままなら、推論の周期（5 分）ごとに取り直す**。画面が消えたら止まる")
+    func refreshesWhileOpen() async throws {
+        let model = StationDetailModel()
+        let responder = Responder([try Self.ok(), try Self.ok(), try Self.ok()])
+        let waiter = Waiter(waits: 3)
+        await Self.keepFresh(model, responder, waiter: waiter)
+        #expect(waiter.intervals == [300, 300, 300])
+        #expect(responder.requested.count == 3, "取るのが先。待っているあいだに消えたら、もう取らない")
+    }
+
+    @Test("**ほしい観測より古い予測が返ったら、60 秒で取り直す**（CDN が 1 つ前の応答を返した）")
+    func catchesUpWithTheWantedBasis() async throws {
+        let model = StationDetailModel()
+        let old = "2026-09-13T03:39:57.000Z"
+        let new = "2026-09-13T03:44:57.000Z"
+        let responder = Responder([
+            try Self.based(on: old), try Self.based(on: old), try Self.based(on: new),
+            try Self.based(on: new),
+        ])
+        let waiter = Waiter(waits: 4)
+        await Self.keepFresh(
+            model, responder, waiter: waiter, wanted: try #require(V1Client.parseISO8601(new)))
+        #expect(waiter.intervals == [60, 60, 300, 300], "ちょうど届いたら、いつもの間隔に戻る")
+    }
+
+    @Test("**追いつきようが無いときは、いつもの間隔のまま**（取れない・予測が無い）")
+    func doesNotHurryWithoutAForecast() async throws {
+        let wanted = Date.distantFuture
+        let missing = Waiter(waits: 1)
+        await Self.keepFresh(
+            StationDetailModel(), Responder([Self.notFound]), waiter: missing, wanted: wanted)
+        #expect(missing.intervals == [300])
+        let body = try ContractTests.fixture("station_detail_no_forecast")
+        let none = Waiter(waits: 1)
+        await Self.keepFresh(
+            StationDetailModel(), Responder([.success((200, body))]), waiter: none, wanted: wanted)
+        #expect(none.intervals == [300])
+    }
+
+    @Test("**途中で 1 度失敗しても、次の周期にまた取り直す**（前の応答は出したまま）")
+    func keepsRefreshingAfterAFailure() async throws {
+        let model = StationDetailModel()
+        let responder = Responder([
+            try Self.ok(), .failure(URLError(.timedOut)), try Self.ok(),
+        ])
+        await Self.keepFresh(model, responder, waiter: Waiter(waits: 3))
+        #expect(responder.requested.count == 3)
+        guard case .loaded = model.state else {
+            Issue.record("前に取れた応答が消えた: \(model.state)")
+            return
+        }
+    }
+
     @Test("**`URLSession` の取り消し（`URLError.cancelled`）も失敗と言わない**")
     func ignoresURLSessionCancellation() async {
         let model = StationDetailModel()

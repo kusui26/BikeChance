@@ -3,7 +3,7 @@ import Testing
 
 @testable import BikeChanceCore
 
-/// ポート詳細の「到着時刻ごとの予測」（`ForecastTimeline.swift`、iOS-3）。
+/// ポートの画面の、予測のある時刻ごとの点（`ForecastTimeline.swift`、iOS-3・D-58）。画面では棒になる。
 ///
 /// **主題は「在る点だけを、在る時刻に出すこと」。** 曲線は補間していない生の 10 点で、
 /// 境目には段がある。点を作り足したり、過ぎた時刻の点を残したりすると、
@@ -47,12 +47,12 @@ struct ForecastTimelineTests {
     static func timeline(
         _ detail: StationDetailResponse,
         intent: RideIntent = .borrow,
-        selectedArrival: Date? = nil,
-        now: Date? = nil
+        now: Date? = nil,
+        locale: Locale = ja
     ) throws -> ForecastTimeline {
         let state = ForecastTimelineState.make(
-            detail: detail, intent: intent, selectedArrival: selectedArrival,
-            now: now ?? detail.generatedAt, locale: ja, timeZone: jst)
+            detail: detail, intent: intent, now: now ?? detail.generatedAt, locale: locale,
+            timeZone: jst)
         return try #require(state.timeline, "予測が出なかった: \(state)")
     }
 
@@ -121,8 +121,7 @@ struct ForecastTimelineTests {
         let detail = try Self.detail()
         let borrow = try Self.timeline(detail, intent: .borrow)
         let give = try Self.timeline(detail, intent: .returnBike)
-        #expect(borrow.title == "借りられる可能性")
-        #expect(give.title == "返せる可能性")
+        #expect(borrow.points.allSatisfy { $0.display.headline.hasPrefix("借りられる可能性") })
         #expect(give.points.allSatisfy { $0.display.headline.hasPrefix("返せる可能性") })
         // 返せる確率は 0.015〜0.097。どれも「別の手を」
         #expect(give.points.allSatisfy { $0.display.band == .low })
@@ -133,8 +132,22 @@ struct ForecastTimelineTests {
 
     @Test("**予測には、基づく観測の時刻を添える**（契約 43。`base_observed_at` の 12:39）")
     func carriesTheBasisTime() throws {
-        let timeline = try Self.timeline(try Self.detail())
+        let detail = try Self.detail()
+        let timeline = try Self.timeline(detail)
         #expect(timeline.basis == "12:39 時点の観測にもとづく予測")
+        #expect(timeline.observedAt == detail.forecastCurve?.baseObservedAt)
+    }
+
+    @Test("**棒の下の時刻に午前・午後を付けない**（12 時間表記の端末で、隣の棒の字とぶつかる）")
+    func axisClocksDropTheDayPeriod() throws {
+        let detail = try Self.detail()
+        #expect(try Self.timeline(detail).points.first?.clock == "12:50")
+        #expect(try Self.timeline(detail).points.last?.clock == "15:40")
+        let twelveHour = try Self.timeline(
+            detail, locale: Locale(identifier: "ja_JP@hours=h12"))
+        #expect(twelveHour.points.last?.clock == "3:40")
+        // 大きな字のほうは、端末の表記のまま
+        #expect(twelveHour.points.last?.display.arrival == "午後3:40 到着")
     }
 
     @Test("**時計が進めば、過ぎた点から消える**")
@@ -237,60 +250,49 @@ struct ForecastTimelineTests {
         #expect(state == .unavailable(ForecastState.unavailableText))
     }
 
-    // MARK: - 参考値・印・読み上げ
+    // MARK: - 点の探し方・参考値・読み上げ
+
+    @Test("**いちばん近い点を返す**。同じ近さなら手前（早く着くほうの見通し）")
+    func findsTheNearestPoint() throws {
+        // 点は 12:50（10 分）・15・20・30・45・60・90・120・180 分
+        let timeline = try Self.timeline(try Self.detail())
+        let nearest = { timeline.nearestPoint(to: Self.atCurve($0))?.arrival }
+        #expect(nearest(45) == Self.atCurve(45))
+        #expect(nearest(50) == Self.atCurve(45))
+        #expect(nearest(75) == Self.atCurve(60), "60 分と 90 分のちょうど真ん中は手前")
+        #expect(nearest(0) == Self.atCurve(10), "過ぎた時刻は、残っているはじめの点へ")
+        #expect(nearest(400) == Self.atCurve(180), "先すぎる時刻は、最後の点へ")
+    }
+
+    @Test("**選んだ到着が、どの点の後ろに入るか**。点の範囲の外なら無い")
+    func findsTheGapOfAnArrival() throws {
+        let timeline = try Self.timeline(try Self.detail())
+        let gap = { timeline.gapIndex(for: Self.atCurve($0)) }
+        #expect(gap(12) == 0, "はじめの点（10 分）と次の点のあいだ")
+        #expect(gap(50) == 4, "45 分と 60 分のあいだ")
+        #expect(gap(10) == 0, "点ちょうどは、その点の後ろ")
+        #expect(gap(150) == 7, "120 分と 180 分のあいだ")
+        #expect(gap(5) == nil, "はじめの点より前")
+        #expect(gap(180) == nil, "最後の点の後ろには、次の点が無い")
+        #expect(gap(185) == nil)
+    }
 
     @Test(
-        "**確度が 1 以下なら参考値**（開発プラン §9.3）",
+        "**確度が 1 以下なら参考値**（開発プラン §9.3。棒を選んだとき、大きな字が言う）",
         arguments: [(0, true), (1, true), (2, false), (3, false)])
     func marksLowConfidenceAsReference(confidence: Int, isReference: Bool) throws {
         let detail = try Self.curveChanged { $0["confidence"] = confidence }
-        #expect(try Self.timeline(detail).isReference == isReference)
+        let points = try Self.timeline(detail).points
+        #expect(points.allSatisfy { $0.display.isReference == isReference })
     }
 
-    /// 曲線の起点から `minutes` 分後を「選んだ到着」にしたときの印。nil なら選ばない。
-    static func marker(at minutes: Int?) throws -> Date? {
-        let selected = minutes.map(atCurve)
-        return try timeline(try detail(), selectedArrival: selected).selectedArrival
-    }
-
-    @Test("**選んだ到着は、点の範囲に入るときだけ印を付ける**")
-    func marksTheSelectedArrivalOnlyInsideThePoints() throws {
-        // 点は 12:50（10 分）〜 15:40（180 分）
-        #expect(try Self.marker(at: 50) == Self.atCurve(50))
-        #expect(try Self.marker(at: 10) == Self.atCurve(10), "端の点ちょうどは範囲に入る")
-        #expect(try Self.marker(at: 180) == Self.atCurve(180), "反対の端も入る")
-        #expect(try Self.marker(at: 5) == nil, "過ぎた点の時刻には付けない")
-        #expect(try Self.marker(at: 185) == nil)
-        #expect(try Self.marker(at: nil) == nil)
-    }
-
-    @Test("**読み上げは「時刻 → 可能性 → 帯」**。参考値は点ごとに繰り返さない")
+    @Test("**読み上げは「時刻 → 可能性 → 帯」**。参考値は棒ごとに繰り返さない")
     func readsEachPointInOrder() throws {
         let detail = try Self.curveChanged { $0["confidence"] = 1 }
         let timeline = try Self.timeline(detail)
-        #expect(timeline.isReference)
         #expect(
             timeline.points.first?.accessibilityLabel
                 == "12:50 到着、借りられる可能性 99%、ほぼ大丈夫")
         #expect(timeline.points.allSatisfy { !$0.accessibilityLabel.contains("参考値") })
-    }
-
-    // MARK: - 見出しと目盛り
-
-    @Test("見出しは意図で変わる")
-    func headerFollowsTheIntent() {
-        #expect(ForecastTimeline.header(for: .borrow) == "借りられる可能性（到着時刻ごと）")
-        #expect(ForecastTimeline.header(for: .returnBike) == "返せる可能性（到着時刻ごと）")
-    }
-
-    @Test("**縦軸の目盛りは帯の境**（帯の判定と同じ数を読む）")
-    func axisMarksTheBandEdges() {
-        #expect(ForecastTimeline.axisPercents == [0, 60, 85, 100])
-        let medium = ForecastTimeline.axisPercents[1]
-        let high = ForecastTimeline.axisPercents[2]
-        #expect(ProbabilityBand.of(percent: medium) == .medium)
-        #expect(ProbabilityBand.of(percent: medium - 1) == .low)
-        #expect(ProbabilityBand.of(percent: high) == .high)
-        #expect(ProbabilityBand.of(percent: high - 1) == .medium)
     }
 }
