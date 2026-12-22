@@ -75,6 +75,9 @@ public final class StationDetailModel {
     /// 基づく観測の時刻が、傾向には版の日付が付いていて、古さは値が自分で言う。
     /// 失敗の後に呼んだとき（「もう一度」）だけ、読み込み中に戻す。
     ///
+    /// **前より古い応答が返ったら、捨てる**（CDN は新しい応答の後に古い控えを返すことがある。
+    /// 新しい予測が、取り直して古い予測に戻るのを避ける）。
+    ///
     /// **取り消しは失敗として出さない**（画面が消えた・取り直しが始まった）。`URLSession` は
     /// 取り消しを `URLError.cancelled` で返すので、エラーの型ではなく `Task.isCancelled` で見る。
     public func load(client: V1Client, system: String, stationID: String) async {
@@ -82,6 +85,7 @@ public final class StationDetailModel {
         do {
             let response = try await client.stationDetail(system: system, stationID: stationID)
             guard !Task.isCancelled else { return }
+            if case .loaded(let held) = state, response.generatedAt < held.generatedAt { return }
             state = .loaded(response)
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
