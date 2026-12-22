@@ -138,7 +138,8 @@ private struct MapArrivalMark: View {
     }
 }
 
-private struct VerticalLine: Shape {
+/// **`nonisolated` にする**：SwiftUI は図形の形を画面のスレッドの外でも計算する。アプリの既定は MainActor。
+private nonisolated struct VerticalLine: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.midX, y: rect.minY))
