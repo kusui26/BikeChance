@@ -244,13 +244,14 @@ struct ForecastOutlookTests {
         return note != nil
     }
 
-    @Test("**0 台なのに高い・台数があるのに低い、のどちらでも言う**（帯の境は 60%）")
+    @Test("**0 台なのに借りられそう・台数があるのに望み薄、のどちらでも言う**")
     func warnsWhenTheCountContradictsTheForecast() throws {
         #expect(try Self.warns(bikes: 0, probability: 0.9))
         #expect(try Self.warns(bikes: 0, probability: 0.6), "60% は「余裕を持って」")
         #expect(try !Self.warns(bikes: 0, probability: 0.55), "0 台で低い。食い違っていない")
-        #expect(try Self.warns(bikes: 1, probability: 0.55), "1 台でも「いま借りられる」")
-        #expect(try !Self.warns(bikes: 1, probability: 0.6))
+        #expect(try Self.warns(bikes: 1, probability: 0.05), "0 台のときに作った予測に見える")
+        #expect(try Self.warns(bikes: 1, probability: 0.45))
+        #expect(try !Self.warns(bikes: 1, probability: 0.5), "1 台で五分五分は、自然な予測")
         #expect(try !Self.warns(bikes: 1, probability: 0.9))
     }
 
