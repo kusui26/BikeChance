@@ -164,7 +164,9 @@ extension ForecastOutlook {
     ///
     /// **予測の基の観測より後に台数が変わったときだけ言う。** 変わっていないのに 0 台と 75% が
     /// 並ぶのは「いまは無いが、着く頃には戻る」という予測そのもので、言うことは無い
-    /// （12/22 に測った。`docs/261222_PLAN_UI_UX.md` の付録 A）。
+    /// （12/22 に測った。`docs/261222_PLAN_UI_UX.md` の付録 A）。変わったかどうかは
+    /// `last_changed_at` で見る。**自転車と空きのどちらが変わっても動く**ので、見ていないほうだけが
+    /// 変わったときにも出ることがある（どちらの台数だったかは、応答からは分からない）。
     private static func changedNote(
         count: Int?, lastChangedAt: Date, timeline: ForecastTimeline?
     ) -> String? {

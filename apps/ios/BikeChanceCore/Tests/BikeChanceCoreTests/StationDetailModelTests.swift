@@ -228,6 +228,30 @@ struct StationDetailModelTests {
         #expect(waiter.intervals == [60, 60, 300, 300], "ちょうど届いたら、いつもの間隔に戻る")
     }
 
+    /// 応答を作った時刻だけを変えた応答。
+    static func made(at generated: String) throws -> Result<(Int, Data), Error> {
+        let raw = try ContractTests.fixture("station_detail")
+        var object = try #require(try JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        object["generated_at"] = generated
+        return .success((200, try JSONSerialization.data(withJSONObject: object)))
+    }
+
+    @Test("**前より古い応答が返ったら、捨てる**（CDN が古い控えを返した。新しい予測を戻さない）")
+    func neverGoesBackToAnOlderResponse() async throws {
+        let model = StationDetailModel()
+        let responder = Responder([
+            try Self.made(at: "2026-09-13T03:50:00.000Z"),
+            try Self.made(at: "2026-09-13T03:47:00.000Z"),
+            try Self.made(at: "2026-09-13T03:55:00.000Z"),
+        ])
+        await Self.load(model, responder)
+        let newer = model.state
+        await Self.load(model, responder)
+        #expect(model.state == newer)
+        await Self.load(model, responder)
+        #expect(model.state != newer, "新しい応答なら、置き換える")
+    }
+
     @Test("**追いつきようが無いときは、いつもの間隔のまま**（取れない・予測が無い）")
     func doesNotHurryWithoutAForecast() async throws {
         let wanted = Date.distantFuture
