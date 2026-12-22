@@ -122,8 +122,8 @@ xcrun simctl launch booted app.bikechance.BikeChance
 
 ### 毎回
 
-**申請に出すビルドは `MARKETING_VERSION` 1.0**（App Store Connect の 1.0 の版と揃える。0.1 のビルドは
-1.0 の版に出せない。W11 プランの W11-08）。
+**申請に出すビルドの `MARKETING_VERSION` は、App Store Connect の版と揃える**（いまは **1.1**。1.0 は
+12/7 に公開済みで、1.0 のビルドは 1.1 の版に出せない。W11 プランの W11-08、開発プランの D-58）。
 
 1. **メインの作業場所を最新の main に進める**：Xcode で開いているのは `~/Developer/BikeChance` の作業場所で、
    ほかの作業木ではない。そこで `git switch main` と `git pull --ff-only` を済ませてから開く
@@ -141,7 +141,7 @@ xcrun simctl launch booted app.bikechance.BikeChance
 4. **アップロード**：**Distribute App** → **App Store Connect** → Distribute。いまの Xcode では、以前の
    「TestFlight & App Store」がこの名前になっている（内部・外部のテストにも申請にも使えるビルド。2026-10-22 の M5）。
    この選択肢は**ビルド番号を Xcode が付け直す**ので、リポジトリの `CURRENT_PROJECT_VERSION`（1）を
-   毎回上げなくてよい（同じバージョン `MARKETING_VERSION`（1.0）の中で、アップロードごとに違う番号が要る）。
+   毎回上げなくてよい（同じバージョン `MARKETING_VERSION` の中で、アップロードごとに違う番号が要る）。
    チームの中だけで試し、App Store へは出さないと決めた回は **TestFlight Internal Only** を選ぶ
    （その回のビルドは申請に使えない）。**Apple Developer Program の使用許諾契約が更新されていると、署名の段で
    止まる**（ログは `403` の `PLA_NOT_ACCEPTED`、画面の表示は「No signing certificate "iOS Distribution"」）。
@@ -159,5 +159,5 @@ xcrun simctl launch booted app.bikechance.BikeChance
 
 Widget、**低ズームのセル表示**（いまはセルが返ったら拡大の案内を出すだけ。W6-30）、
 位置情報の常時利用。申請に要るもののうち、アイコンの画像・署名のチーム・App Store Connect の
-アプリは 2026-10-22 の M5 で済んだ（利用者）。App Store の掲載情報（名前・説明・スクリーンショット）は、
-W11〜W12 に利用者が App Store Connect に入れる。
+アプリは 2026-10-22 の M5 で済んだ（利用者）。App Store の掲載情報（名前・説明・スクリーンショット）と、
+新しい版の出し方は `docs/app_store_listing.md`。
