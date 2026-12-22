@@ -122,6 +122,7 @@ final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
     private(set) var suggestions: [MKLocalSearchCompletion] = []
     private(set) var phase: Phase = .idle
     private let completer = MKLocalSearchCompleter()
+    private var lastQuery = ""
 
     override init() {
         super.init()
@@ -131,31 +132,46 @@ final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
         completer.resultTypes = [.address, .pointOfInterest]
     }
 
+    /// その文字の候補の先頭。**答えがまだなら nil**——「新」の候補が残っているうちに「新宿三丁目」で
+    /// 検索のキーを押すと、前の候補の場所に決まってしまう。
+    func best(for query: String) -> MKLocalSearchCompletion? {
+        phase == .finished && query == lastQuery ? suggestions.first : nil
+    }
+
     /// 打った文字で探し直す。**前の候補は、次が返るまで出したままにする**（打つたびに点滅させない）。
+    ///
+    /// **同じ文字なら探し直さない。** 末尾に空白を足しただけでも呼ばれ、同じ文字を渡しても
+    /// 答えが返るとは限らない（探している印が回り続ける）。
     func update(query: String, around origin: Coordinate) {
-        guard !query.isEmpty else {
-            completer.cancel()
-            suggestions = []
-            phase = .idle
-            return
-        }
+        guard query != lastQuery else { return }
+        lastQuery = query
         completer.region = .nearby(origin)
-        phase = .searching
         completer.queryFragment = query
+        phase = query.isEmpty ? .idle : .searching
+        if query.isEmpty { suggestions = [] }
     }
 
     // **`MKLocalSearchCompleterDelegate` の呼び出しは主スレッドに来る**（MapKit が
     // そう注釈している）。`nonisolated` にして `Task { @MainActor }` で渡し直すと、
     // `MKLocalSearchCompletion` が `Sendable` でないぶん境界をまたげない
     func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        guard !lastQuery.isEmpty else { return }  // 消した後に届いた、前の文字の答え
         suggestions = completer.results
         phase = .finished
     }
 
     /// **「見つからない」は失敗ではない。** 残りは通信の失敗などで、理由は細かく言わない。
     func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        guard !lastQuery.isEmpty else { return }
         suggestions = []
-        phase = (error as? MKError)?.code == .placemarkNotFound ? .finished : .failed
+        phase = error.saysNothingWasFound ? .finished : .failed
+    }
+}
+
+extension Error {
+    /// 探したが、無かった。
+    fileprivate var saysNothingWasFound: Bool {
+        (self as? MKError)?.code == .placemarkNotFound
     }
 }
 
@@ -179,13 +195,20 @@ struct PlaceSearch {
         request.resultTypes = [.address, .pointOfInterest]
     }
 
-    /// 場所の座標。**分からなければ nil**（画面は「場所を特定できませんでした。」と言う）。
-    func coordinate() async -> Coordinate? {
-        let found = try? await MKLocalSearch(request: request).start()
-        return found?.mapItems.first.map {
-            Coordinate(
-                latitude: $0.location.coordinate.latitude,
-                longitude: $0.location.coordinate.longitude)
+    enum Answer {
+        case found(Coordinate)
+        case notFound
+        /// 調べられなかった（つながらない・混んでいる）。**「無い」と混ぜない。**
+        case failed
+    }
+
+    func answer() async -> Answer {
+        do {
+            let found = try await MKLocalSearch(request: request).start()
+            guard let point = found.mapItems.first?.location.coordinate else { return .notFound }
+            return .found(Coordinate(latitude: point.latitude, longitude: point.longitude))
+        } catch {
+            return error.saysNothingWasFound ? .notFound : .failed
         }
     }
 }

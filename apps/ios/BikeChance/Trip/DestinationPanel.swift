@@ -81,7 +81,9 @@ struct DestinationPanel: View {
         case .found(let place, _):
             header(place.name)
             if model.listed.isEmpty {
-                notice("この場所の近くに、\(model.systemName)のポートが見つかりませんでした。")
+                Text("この場所の近くに、\(model.systemName)のポートが見つかりませんでした。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             } else {
                 rows(from: place.coordinate)
             }
@@ -90,12 +92,11 @@ struct DestinationPanel: View {
                 .font(.subheadline)
                 .foregroundStyle(.orange)
             Button("もう一度探す", action: retry)
-            // 地図のほうも同じ理由で出せないなら、2 度言わない
-            if model.selected != nil || model.mapNotice != message { mapChoice }
+            mapChoice
         }
     }
 
-    /// 地図で選んだポート。まだなら、押すように促すか、地図にポートが出ない理由を言う。
+    /// 地図で選んだポート。まだなら、押すように促す（ポートが出ない理由は、地図の上に出る）。
     @ViewBuilder
     private var mapChoice: some View {
         if let selected = model.selected {
@@ -107,8 +108,6 @@ struct DestinationPanel: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
-        } else if let message = model.mapNotice {
-            notice(message)
         } else {
             Label(DestinationModel.tapHint, systemImage: "hand.tap")
                 .font(.subheadline.weight(.medium))
@@ -127,10 +126,6 @@ struct DestinationPanel: View {
 
     private var loading: some View {
         ProgressView().frame(maxWidth: .infinity, minHeight: Self.listHeight)
-    }
-
-    private func notice(_ message: String) -> some View {
-        Text(message).font(.subheadline).foregroundStyle(.secondary)
     }
 
     /// 近い順の一覧。**入りきらなければ流せるようにする**（少なければ、余白を作らない）。

@@ -42,11 +42,37 @@ public final class DestinationModel {
         case failed(name: String, message: String)
     }
 
+    /// 地図に、ポートが出ていない・古いままの理由。
+    public enum MapNotice: Equatable, Sendable {
+        /// 広げすぎ。**失敗ではなく操作の案内。**
+        case zoomIn(String)
+        /// この範囲に、同じ事業者のポートが無い。
+        case noPorts(String)
+        case failed(String)
+
+        public var text: String {
+            switch self {
+            case .zoomIn(let text), .noPorts(let text), .failed(let text): text
+            }
+        }
+    }
+
+    /// 地図が映す所。
+    public struct Focus: Equatable, Sendable {
+        public let center: Coordinate
+        /// 1 辺の広さ（度）。
+        public let spanDegrees: Double
+
+        public init(center: Coordinate, spanDegrees: Double) {
+            self.center = center
+            self.spanDegrees = spanDegrees
+        }
+    }
+
     public let origin: StationCurrent
     public private(set) var search: Search = .none
     public private(set) var selected: StationCurrent?
-    /// 地図のポートが出せないときの案内（広げすぎ・この範囲に無い・取れなかった）。
-    public private(set) var mapNotice: String?
+    private var notice: MapNotice?
     /// 出発と同じ事業者のフィード。**鮮度の閾値と、事業者の名前**をここから読む。
     public private(set) var feed: FeedStatus?
     /// 地図の範囲のポート。
@@ -77,6 +103,8 @@ extension DestinationModel {
     public static let tapHint = "地図のポートを押すと、到着ポートに選べます"
     /// 候補の場所が分からなかったとき。
     public static let placeNotFoundText = "場所を特定できませんでした。"
+    /// 場所を調べられなかったとき（つながらない）。**「見つからない」と混ぜない。**
+    public static let lookupFailedText = "場所を検索できませんでした。通信の状態を確かめてください。"
     /// 理由の分からない失敗。
     public static let failedText = "ポートを取得できませんでした。"
 
@@ -111,13 +139,44 @@ extension DestinationModel {
         return ports + listed.filter { !known.contains($0.id) }
     }
 
-    /// 検索した場所を中心に、一覧のポートが全部入る広さ（度）。
-    public var focusSpanDegrees: Double {
-        guard let center = place?.coordinate else { return Self.minimumSpanDegrees }
+    /// 地図の上に出す案内。**下の欄が同じことを言っていれば出さない**（同じ文を 2 つ並べない）。
+    public var mapNotice: MapNotice? {
+        if case .failed(_, let message) = search, notice == .failed(message) { return nil }
+        if case .found(_, let nearby) = search, nearby.isEmpty, case .noPorts = notice {
+            return nil
+        }
+        return notice
+    }
+}
+
+// MARK: - 地図が映す所
+
+extension DestinationModel {
+    /// 検索した場所を真ん中に、一覧のポートが全部入る広さ。
+    public var placeFocus: Focus? {
+        guard let center = place?.coordinate else { return nil }
         let reach = nearby.map {
             max(abs($0.latitude - center.latitude), abs($0.longitude - center.longitude))
         }.max()
-        return max(Self.minimumSpanDegrees, (reach ?? 0) * 2 * Self.focusMargin)
+        return Focus(
+            center: center,
+            spanDegrees: max(Self.minimumSpanDegrees, (reach ?? 0) * 2 * Self.focusMargin))
+    }
+
+    /// 検索の答えが出たあとに、地図を引く所。**近いポートが遠いときだけ。**
+    /// 待つあいだに人が別のピンを選んでいたら、動かさない（選んだピンが画面から消える）。
+    public var focusAfterSearch: Focus? {
+        guard let focus = placeFocus, focus.spanDegrees > Self.minimumSpanDegrees,
+            selected?.id == nearby.first?.id
+        else { return nil }
+        return focus
+    }
+
+    /// そのポートが見えていないときに映す所。一覧のポートなら検索した場所のまわり、
+    /// **地図で選んだ離れたポートなら、そのポート**（検索した場所に戻しても見えない）。
+    public func focus(on port: StationCurrent) -> Focus {
+        if let placeFocus, nearby.contains(where: { $0.id == port.id }) { return placeFocus }
+        return Focus(center: port.coordinate, spanDegrees: Self.minimumSpanDegrees)
     }
 
     /// 端のピンが欄の陰に入らないように足す余白。
@@ -156,10 +215,10 @@ extension DestinationModel {
         selected = nil
     }
 
-    /// 選ばれた候補の場所が分からなかった。
-    public func placeWasNotFound(name: String) {
+    /// 選ばれた候補の場所が分からなかったか、調べられなかった。
+    public func locatingFailed(name: String, message: String) {
         guard search == .locating(name: name) else { return }
-        search = .failed(name: name, message: Self.placeNotFoundText)
+        search = .failed(name: name, message: message)
     }
 
     /// 決まった場所のまわりのポートを取り、近い順に並べる。
@@ -196,8 +255,8 @@ extension DestinationModel {
         case .loaded(let response): show(response)
         case .needsZoom(let message):
             ports = []
-            mapNotice = message
-        case .failed(let message): mapNotice = message
+            notice = .zoomIn(message)
+        case .failed(let message): notice = .failed(message)
         }
     }
 
@@ -206,7 +265,7 @@ extension DestinationModel {
         ports = MarkerSelection.nearest(
             choosable(response), toLatitude: center.latitude, longitude: center.longitude)
         update(feedOf: response)
-        mapNotice = ports.isEmpty ? "この範囲には、\(systemName)のポートがありません。" : nil
+        notice = ports.isEmpty ? .noPorts("この範囲には、\(systemName)のポートがありません。") : nil
         refreshRows(from: response)
     }
 

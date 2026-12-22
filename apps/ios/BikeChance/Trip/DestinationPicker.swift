@@ -59,29 +59,15 @@ struct DestinationPicker: View {
         _stations = State(initialValue: StationsModel(client: client))
         _camera = State(
             initialValue: Self.camera(
-                on: origin.coordinate, spanDegrees: DestinationModel.minimumSpanDegrees))
+                on: .init(
+                    center: origin.coordinate, spanDegrees: DestinationModel.minimumSpanDegrees)))
     }
 
     var body: some View {
         NavigationStack {
-            map
-                .safeAreaPadding(.bottom, mapBottomInset)
-                .overlay(alignment: .bottom) {
-                    panel
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) {
-                            panelHeight = $0
-                        }
-                        // 読み上げは、検索の欄 → 下の欄 → 数十のピンの順
-                        .accessibilitySortPriority(1)
-                }
-                // **キーボードが出ても、地図と下の欄を動かさない**（下の欄はキーボードに隠れる）
-                .ignoresSafeArea(.keyboard)
+            mapAndPanel
                 .overlay { if isTyping && !draft.showsSuggestions { typingShade } }
-                .overlay {
-                    if draft.showsSuggestions {
-                        PlaceSuggestions(completer: completer) { find(PlaceSearch($0)) }
-                    }
-                }
+                .overlay { if draft.showsSuggestions { suggestions } }
                 .safeAreaInset(edge: .top, spacing: 0) { searchField }
                 .navigationTitle("どこへ行きますか")
                 .navigationBarTitleDisplayMode(.inline)
@@ -95,13 +81,39 @@ struct DestinationPicker: View {
         .onChange(of: isTyping) { if isTyping { draft.beginEditing() } }
         .onChange(of: draft.text) { textChanged() }
         .onChange(of: stations.state) { _, state in model.apply(state) }
-        .task {
-            while !Task.isCancelled {
-                stations.refreshIfDue()
-                try? await Task.sleep(for: .seconds(Self.tickSeconds))
-            }
-        }
+        .task { await refreshWhileOpen() }
         .onDisappear { lookup?.cancel() }
+    }
+
+    /// 開いたまま置かれても、台数を古いままにしない（地図の画面と同じ間隔）。
+    private func refreshWhileOpen() async {
+        while !Task.isCancelled {
+            stations.refreshIfDue()
+            try? await Task.sleep(for: .seconds(Self.tickSeconds))
+        }
+    }
+
+    /// 地図と、その上の案内と、下の欄。**キーボードが出ても動かさない**（下の欄はキーボードに隠れる）。
+    private var mapAndPanel: some View {
+        map
+            .safeAreaPadding(.bottom, mapBottomInset)
+            .overlay(alignment: .top) {
+                if let notice = model.mapNotice {
+                    MapBanner(icon: notice.icon, text: notice.text, tone: notice.tone)
+                        .dynamicTypeSize(...MapScreen.overlayTypeSizeLimit)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                panel
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { panelHeight = $0 }
+                    // 読み上げは、検索の欄 → 下の欄 → 数十のピンの順
+                    .accessibilitySortPriority(1)
+            }
+            .ignoresSafeArea(.keyboard)
+    }
+
+    private var suggestions: some View {
+        PlaceSuggestions(completer: completer) { find(PlaceSearch($0)) }
     }
 
     // **上下の欄の字は AX1 で止める**（`MapScreen.overlayTypeSizeLimit`。地図を残す）
@@ -186,11 +198,11 @@ struct DestinationPicker: View {
             })
     }
 
-    /// 一覧の行が押された。**ピンが見えていなければ、検索した場所のまわりに地図を戻す。**
+    /// 一覧の行が押された。**ピンが見えていなければ、見える所まで地図を動かす。**
     private func pick(_ port: StationCurrent) {
         model.select(id: port.id)
         let isVisible = visible?.contains(latitude: port.latitude, longitude: port.longitude)
-        if isVisible == false { focusOnPlace() } else { revealSelected() }
+        if isVisible == false { move(to: model.focus(on: port)) } else { revealSelected() }
     }
 
     /// 選んだピンが欄の陰に入るなら、地図を少しだけ寄せる（縮尺は変えない）。
@@ -207,34 +219,35 @@ struct DestinationPicker: View {
         }
     }
 
-    private func focusOnPlace() {
-        guard let place = model.place else { return }
-        withAnimation {
-            camera = Self.camera(on: place.coordinate, spanDegrees: model.focusSpanDegrees)
-        }
+    private func move(to focus: DestinationModel.Focus) {
+        withAnimation { camera = Self.camera(on: focus) }
     }
 
-    private static func camera(on center: Coordinate, spanDegrees: Double) -> MapCameraPosition {
+    private static func camera(on focus: DestinationModel.Focus) -> MapCameraPosition {
         .region(
             MKCoordinateRegion(
-                center: CLLocationCoordinate2D(center),
-                span: MKCoordinateSpan(latitudeDelta: spanDegrees, longitudeDelta: spanDegrees)))
+                center: CLLocationCoordinate2D(focus.center),
+                span: MKCoordinateSpan(
+                    latitudeDelta: focus.spanDegrees, longitudeDelta: focus.spanDegrees)))
     }
 
     // MARK: - 検索
 
-    /// 欄の文字が変わった。**全部消したら、検索もやめる**（空の欄の下に、前の場所の一覧を残さない）。
+    /// 欄の文字が変わった。**全部消したら、検索もやめる**（空の欄の下に、前の場所の一覧を残さない。
+    /// 調べている途中のものも止める——あとから答えが届いて、消した場所が戻ってくる）。
     private func textChanged() {
         draft.textChanged()
         completer.update(query: draft.query, around: model.origin.coordinate)
-        if draft.query.isEmpty { model.clearSearch() }
+        guard draft.query.isEmpty else { return }
+        lookup?.cancel()
+        model.clearSearch()
     }
 
-    /// 検索のキー。**候補があれば先頭を、無ければ打った文字で探す。**
+    /// 検索のキー。**打った文字に合う候補があれば先頭を、まだ無ければ打った文字で探す。**
     private func submit() {
         guard draft.showsSuggestions else { return }
-        if let first = completer.suggestions.first {
-            find(PlaceSearch(first))
+        if let best = completer.best(for: draft.query) {
+            find(PlaceSearch(best))
         } else {
             find(PlaceSearch(text: draft.query, around: model.origin.coordinate))
         }
@@ -249,19 +262,24 @@ struct DestinationPicker: View {
         draft.settle(on: search.name)
         model.locate(name: search.name)
         lookup = Task {
-            let coordinate = await search.coordinate()
+            let answer = await search.answer()
             guard !Task.isCancelled else { return }
-            guard let coordinate else {
-                model.placeWasNotFound(name: search.name)
-                return
-            }
-            withAnimation {
-                camera = Self.camera(
-                    on: coordinate, spanDegrees: DestinationModel.minimumSpanDegrees)
-            }
-            await model.search(around: .init(name: search.name, coordinate: coordinate))
-            // 近いポートが遠ければ、全部入るまで引く
-            if model.focusSpanDegrees > DestinationModel.minimumSpanDegrees { focusOnPlace() }
+            await show(answer, for: search.name)
+        }
+    }
+
+    private func show(_ answer: PlaceSearch.Answer, for name: String) async {
+        switch answer {
+        case .notFound:
+            model.locatingFailed(name: name, message: DestinationModel.placeNotFoundText)
+        case .failed:
+            model.locatingFailed(name: name, message: DestinationModel.lookupFailedText)
+        case .found(let coordinate):
+            move(
+                to: .init(
+                    center: coordinate, spanDegrees: DestinationModel.minimumSpanDegrees))
+            await model.search(around: .init(name: name, coordinate: coordinate))
+            if !Task.isCancelled, let focus = model.focusAfterSearch { move(to: focus) }
         }
     }
 
@@ -291,6 +309,22 @@ private struct OriginMark: View {
         }
         // まわりのピンは字の大きさで育たない。札だけが育つと、近くのピンを覆う
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+extension DestinationModel.MapNotice {
+    /// 地図の画面の案内（`StatusBanner`）と同じ絵と色。
+    var icon: String {
+        switch self {
+        case .zoomIn: "plus.magnifyingglass"
+        case .noPorts: "parkingsign"
+        case .failed: "wifi.exclamationmark"
+        }
+    }
+
+    var tone: Color {
+        if case .failed = self { return .red }
+        return .secondary
     }
 }
 

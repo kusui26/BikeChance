@@ -160,10 +160,38 @@ struct DestinationModelTests {
         #expect(model.mapNotice == nil)
         model.apply(.failed("通信に失敗しました。"))
         #expect(model.pins.count == 1)
-        #expect(model.mapNotice == "通信に失敗しました。", "理由はそのまま出す")
+        #expect(model.mapNotice == .failed("通信に失敗しました。"), "理由はそのまま出す")
         model.apply(.needsZoom(StationsModel.zoomInMessage))
         #expect(model.pins.isEmpty)
-        #expect(model.mapNotice == StationsModel.zoomInMessage)
+        #expect(model.mapNotice == .zoomIn(StationsModel.zoomInMessage))
+    }
+
+    @Test("**ポートを選んだ後や一覧が出ているあいだも、地図の案内は出す**（ピンが消えた理由を言う）")
+    func keepsTheNoticeWithASelection() async {
+        let model = Self.model(Responder([Self.port("1", north: 100)]))
+        await model.search(around: Self.tower)
+        model.apply(.needsZoom(StationsModel.zoomInMessage))
+        #expect(model.selected != nil)
+        #expect(model.mapNotice == .zoomIn(StationsModel.zoomInMessage))
+    }
+
+    @Test("**下の欄と同じことは、地図の上で言わない**（同じ文を 2 つ並べない）")
+    func doesNotRepeatTheSameNotice() async {
+        // 近くに 1 つも無く、地図の範囲にも無い
+        let nothing = Self.model(Responder([]))
+        await nothing.search(around: Self.tower)
+        nothing.apply(.loaded(Self.response([])))
+        #expect(nothing.mapNotice == nil)
+        nothing.apply(.needsZoom(StationsModel.zoomInMessage))
+        #expect(nothing.mapNotice != nil, "広げすぎは別の話なので出す")
+        // 検索も地図も、同じ理由で取れない
+        let failing = Self.model()
+        failing.locate(name: "渋谷駅")
+        failing.locatingFailed(name: "渋谷駅", message: "通信に失敗しました。")
+        failing.apply(.failed("通信に失敗しました。"))
+        #expect(failing.mapNotice == nil)
+        failing.apply(.failed("少し待ってください。"))
+        #expect(failing.mapNotice == .failed("少し待ってください。"))
     }
 
     @Test("**この範囲に無いときは、事業者の名前で言う**（内部の名前を出さない）")
@@ -172,8 +200,7 @@ struct DestinationModelTests {
         #expect(model.systemName == "同じ事業者", "まだ 1 度も取れていない")
         model.apply(.loaded(Self.response([Self.port("2", system: "hellocycling")])))
         #expect(model.systemName == "ドコモ・バイクシェア")
-        #expect(model.mapNotice == "この範囲には、ドコモ・バイクシェアのポートがありません。")
-        #expect(model.mapNotice?.contains("docomo-cycle") == false)
+        #expect(model.mapNotice?.text == "この範囲には、ドコモ・バイクシェアのポートがありません。")
     }
 
     // MARK: - 場所を検索する
@@ -273,14 +300,13 @@ struct DestinationModelTests {
     @Test("**場所が分からなければ、そう言う**。もう別の場所を探していれば黙っている")
     func saysThePlaceWasNotFound() {
         let model = Self.model()
+        let message = DestinationModel.placeNotFoundText
         model.locate(name: "どこか")
         #expect(model.search == .locating(name: "どこか"), "分かる前から、名前は出しておく")
-        model.placeWasNotFound(name: "どこか")
-        #expect(
-            model.search
-                == .failed(name: "どこか", message: DestinationModel.placeNotFoundText))
+        model.locatingFailed(name: "どこか", message: message)
+        #expect(model.search == .failed(name: "どこか", message: message))
         model.locate(name: "渋谷駅")
-        model.placeWasNotFound(name: "どこか")
+        model.locatingFailed(name: "どこか", message: message)
         #expect(model.search == .locating(name: "渋谷駅"))
     }
 
@@ -318,17 +344,46 @@ struct DestinationModelTests {
 
     // MARK: - 地図の寄せ方
 
+    /// 検索した場所から約 1.1 km（0.01 度）先のポート。
+    static let far = port("far", north: 0.01 * Coordinate.metersPerDegree)
+
     @Test("**一覧のポートが全部入る広さにする。** 近すぎても、寄りすぎない")
-    func fitsTheListedPorts() async {
+    func fitsTheListedPorts() async throws {
         let near = Self.model(Responder([Self.port("1", north: 100)]))
-        #expect(near.focusSpanDegrees == DestinationModel.minimumSpanDegrees)
+        #expect(near.placeFocus == nil, "場所が決まっていない")
         await near.search(around: Self.tower)
-        #expect(near.focusSpanDegrees == DestinationModel.minimumSpanDegrees)
-        // 約 1.1 km（0.01 度）先まで入れるには、両側で 0.02 度と余白が要る
-        let far = Self.model(
-            Responder([Self.port("1", north: 0.01 * Coordinate.metersPerDegree)]))
-        await far.search(around: Self.tower)
-        #expect(abs(far.focusSpanDegrees - 0.024) < 1e-9)
+        #expect(near.placeFocus?.spanDegrees == DestinationModel.minimumSpanDegrees)
+        #expect(near.focusAfterSearch == nil, "もう全部見えているので、引かない")
+        // 0.01 度先まで入れるには、両側で 0.02 度と余白が要る
+        let wide = Self.model(Responder([Self.far]))
+        await wide.search(around: Self.tower)
+        let focus = try #require(wide.focusAfterSearch)
+        #expect(focus.center == Self.tower.coordinate)
+        #expect(abs(focus.spanDegrees - 0.024) < 1e-9)
+    }
+
+    @Test("**待つあいだに人が別のピンを選んでいたら、地図を動かさない**")
+    func leavesTheMapWhenThePersonHasChosen() async {
+        let responder = Responder([Self.far])
+        let model = Self.model(responder)
+        model.apply(.loaded(Self.response([Self.port("9", north: 5000)])))
+        responder.whileInFlight = { await MainActor.run { model.select(id: "docomo-cycle/9") } }
+        await model.search(around: Self.tower)
+        #expect(model.selected?.stationID == "9")
+        #expect(model.focusAfterSearch == nil)
+    }
+
+    @Test("**見えていないポートを映す所**：一覧のポートは場所のまわり、地図で選んだ離れたポートはそのポート")
+    func focusesOnTheRightPlace() async throws {
+        let model = Self.model(Responder([Self.port("1", north: 100)]))
+        await model.search(around: Self.tower)
+        let listed = try #require(model.nearby.first)
+        #expect(model.focus(on: listed) == model.placeFocus)
+        let away = Self.port("away", north: 5000)
+        model.apply(.loaded(Self.response([away])))
+        model.select(id: away.id)
+        #expect(model.focus(on: away).center == away.coordinate)
+        #expect(model.focus(on: away).spanDegrees == DestinationModel.minimumSpanDegrees)
     }
 }
 
