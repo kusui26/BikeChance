@@ -263,6 +263,22 @@ struct FavoritesTests {
         #expect(FavoritesModel.moved(items, from: IndexSet(integer: 0), to: 99) == ["b", "a"])
     }
 
+    // MARK: - 地図のボタン
+
+    @Test("**地図のボタンは件数を出し、0 件なら言葉で伝える**（到着を選んでいても、件数は出す）")
+    func buttonShowsTheCount() {
+        #expect(Favorites.buttonText(count: 3, arrival: .now) == "3")
+        #expect(Favorites.buttonText(count: 1, arrival: .later(minutes: 30)) == "1")
+        #expect(Favorites.buttonText(count: 0, arrival: .now) == "お気に入り")
+    }
+
+    @Test("**0 件で到着を選んでいるあいだは星だけ**（「11:40 到着」を 2 行に折らない）")
+    func buttonIsOnlyAStarWhileAnArrivalIsChosen() {
+        for choice in ArrivalChoice.choices where choice != .now {
+            #expect(Favorites.buttonText(count: 0, arrival: choice) == nil)
+        }
+    }
+
     // MARK: - 上限
 
     @Test("**上限は 20 件**（1 件 1 要求だから）")

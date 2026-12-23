@@ -68,6 +68,16 @@ public enum Favorites {
         guard let minutes else { return "いま" }
         return Arrival.relativeText(minutes: minutes)
     }
+
+    /// 地図の上のボタンで、星の横に出す文字。**件数を出し、0 件なら何のボタンかを言葉で伝える。**
+    ///
+    /// **0 件で到着を選んでいるあいだは、星だけ（`nil`）。** 同じ段に「借りる／返す」が並ぶと、
+    /// ふつうの大きさの iPhone では言葉まで入りきらず、左の「11:40 到着」が 2 行に折れた
+    /// （12/23 のシミュレータ。幅 402 pt）。
+    public static func buttonText(count: Int, arrival: ArrivalChoice) -> String? {
+        if count > 0 { return "\(count)" }
+        return arrival.wantsForecast ? nil : "お気に入り"
+    }
 }
 
 /// お気に入りの読み書き。**差し替え口**にしておき、検査は一時ディレクトリを渡す。
