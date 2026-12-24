@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 const appRoot = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
+  // tsconfig の `jsx: preserve` は Next.js のためのもの。試験では、ここで JSX を変える
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: [{ find: /^@\//, replacement: appRoot }],
   },

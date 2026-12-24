@@ -1,0 +1,1165 @@
+{
+  "ports": [
+    {
+      "name": "本番の応答のまま（借りる）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "本番の応答のまま（返す）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "return",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "地図で到着を選んでいる。点線の印が出る",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "地図で到着を選んでいる（返す）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        }
+      ],
+      "intent": "return",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "地図の到着と、棒の予測の基が違う",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:09:02.000Z",
+            "model_version": "m"
+          }
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "地図で到着を選んだが、そのポートの予測が無い",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "棒を押した",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": "2026-11-12T01:15:00.000Z"
+    },
+    {
+      "name": "地図で到着を選んだ後に、棒を押した",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": "2026-11-12T00:20:00.000Z"
+    },
+    {
+      "name": "押した棒の時刻がずれたら、いちばん近い棒",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": "2026-11-12T01:52:00.000Z"
+    },
+    {
+      "name": "同じ近さなら手前の棒",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": "2026-11-12T00:22:30.000Z"
+    },
+    {
+      "name": "過ぎた時刻の棒は出さない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:31:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "端末の時計が遅れていても、応答より前の棒は出さない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-11T23:00:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "棒が 1 本も残らない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T03:20:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "棒は残らないが、地図の到着は出す",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T03:20:00.000Z",
+      "arrival": "2026-11-12T03:50:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "丸めの境目の確率",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.575, 0.576, 0.6, 0.824, 0.825, 0.074, 0.075, 0.974, 0.975, 1]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "丸めの境目の確率（返す）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_dock"],
+          "value": [0.575, 0.576, 0.6, 0.824, 0.825, 0.074, 0.075, 0.974, 0.975, 1]
+        }
+      ],
+      "intent": "return",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "確度が低い",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "confidence"],
+          "value": 1
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "確度が 0",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "confidence"],
+          "value": 0
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "曲線が無い",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve"],
+          "value": null
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "曲線は無いが、地図の到着は出す",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve"],
+          "value": null
+        },
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.9,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "曲線の長さがそろわない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_dock"],
+          "value": [0.1, 0.2]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "曲線の時刻が順に並ばない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "horizons_min"],
+          "value": [5, 10, 15, 20, 30, 45, 60, 60, 120, 180]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "事業者の更新が止まっている",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["feeds", 0, "stale"],
+          "value": true
+        },
+        {
+          "path": ["station", "forecast"],
+          "value": {
+            "p_bike": 0.74,
+            "p_dock": 0.3,
+            "confidence": 3,
+            "base_observed_at": "2026-11-12T00:14:11.000Z",
+            "model_version": "m"
+          }
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:27:00.000Z",
+      "arrival": "2026-11-12T00:45:00.000Z",
+      "picked": null
+    },
+    {
+      "name": "観測が古い（鮮度の境目を 1 秒こえた）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:20:42.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "観測がまだ新しい（鮮度の境目ちょうど）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:20:41.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "最新のフィードに居ない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "is_present"],
+          "value": false
+        },
+        {
+          "path": ["station", "observed_at"],
+          "value": null
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "一度も観測されていない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "bikes"],
+          "value": null
+        },
+        {
+          "path": ["station", "docks"],
+          "value": null
+        },
+        {
+          "path": ["station", "is_renting"],
+          "value": null
+        },
+        {
+          "path": ["station", "is_returning"],
+          "value": null
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "貸出だけ止まっている",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "is_renting"],
+          "value": false
+        },
+        {
+          "path": ["station", "bikes"],
+          "value": 3
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "返却だけ止まっている",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "is_returning"],
+          "value": false
+        },
+        {
+          "path": ["station", "bikes"],
+          "value": 3
+        }
+      ],
+      "intent": "return",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "両方止まっている",
+      "response": "station_detail_no_forecast",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-09-13T03:46:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "上限なしのポート（返す）",
+      "response": "station_detail_unbounded",
+      "patches": [],
+      "intent": "return",
+      "now": "2026-10-22T13:05:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "上限なしでも、観測が古ければ数を出さない",
+      "response": "station_detail_unbounded",
+      "patches": [],
+      "intent": "return",
+      "now": "2026-10-22T13:30:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "上限なしでも、返却が止まっていれば数を出さない",
+      "response": "station_detail_unbounded",
+      "patches": [
+        {
+          "path": ["station", "is_returning"],
+          "value": false
+        }
+      ],
+      "intent": "return",
+      "now": "2026-10-22T13:05:00.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "名前がまだ無い",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "name"],
+          "value": null
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "固定のラック数を持つ事業者",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["feeds", 0, "capacity_is_dynamic"],
+          "value": false
+        },
+        {
+          "path": ["feeds", 0, "display_name"],
+          "value": "HELLO CYCLING"
+        },
+        {
+          "path": ["station", "capacity"],
+          "value": 12
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "0 台なのに借りられそう。予測の後に台数が変わった",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "bikes"],
+          "value": 0
+        },
+        {
+          "path": ["station", "last_changed_at"],
+          "value": "2026-11-12T00:15:38.000Z"
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "0 台なのに借りられそう。台数は変わっていない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "bikes"],
+          "value": 0
+        },
+        {
+          "path": ["station", "last_changed_at"],
+          "value": "2026-11-12T00:11:15.000Z"
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "台数があるのに 50% 未満。予測の後に台数が変わった",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "bikes"],
+          "value": 4
+        },
+        {
+          "path": ["station", "last_changed_at"],
+          "value": "2026-11-12T00:15:38.000Z"
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "台数があって 50% ちょうどは、食い違いに数えない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "bikes"],
+          "value": 1
+        },
+        {
+          "path": ["station", "last_changed_at"],
+          "value": "2026-11-12T00:15:38.000Z"
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "食い違っていても、台数が出せないときは言わない",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["station", "is_renting"],
+          "value": false
+        },
+        {
+          "path": ["station", "bikes"],
+          "value": 0
+        },
+        {
+          "path": ["station", "last_changed_at"],
+          "value": "2026-11-12T00:15:38.000Z"
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z",
+      "arrival": null,
+      "picked": null
+    },
+    {
+      "name": "日付をまたぐ棒",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["forecast_curve", "generated_at"],
+          "value": "2026-11-12T14:50:00.000Z"
+        },
+        {
+          "path": ["forecast_curve", "base_observed_at"],
+          "value": "2026-11-12T14:49:11.000Z"
+        },
+        {
+          "path": ["generated_at"],
+          "value": "2026-11-12T14:51:00.000Z"
+        },
+        {
+          "path": ["station", "observed_at"],
+          "value": "2026-11-12T14:50:30.000Z"
+        },
+        {
+          "path": ["forecast_curve", "p_bike"],
+          "value": [0.96, 0.94, 0.91, 0.87, 0.84, 0.79, 0.74, 0.69, 0.61, 0.5]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T14:51:10.000Z",
+      "arrival": null,
+      "picked": null
+    }
+  ],
+  "trips": [
+    {
+      "name": "本番の応答のまま",
+      "response": "trip_check",
+      "patches": [],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "片側の予測が無い",
+      "response": "trip_check_no_trip",
+      "patches": [],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "平日の朝。両方うまくいきそう",
+      "response": "trip_check_weekday",
+      "patches": [],
+      "now": "2026-09-13T23:27:40.000Z"
+    },
+    {
+      "name": "上限なしのポートへ",
+      "response": "trip_check_unbounded",
+      "patches": [],
+      "now": "2026-10-22T13:05:10.000Z"
+    },
+    {
+      "name": "経路から計算した所要（概算ではない）",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["ride_min_estimated"],
+          "value": false
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "事業者の更新が止まっている",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["feeds", 0, "stale"],
+          "value": true
+        },
+        {
+          "path": ["feeds", 1, "stale"],
+          "value": true
+        }
+      ],
+      "now": "2026-09-13T06:40:00.000Z"
+    },
+    {
+      "name": "確度が低い",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["trip", "confidence"],
+          "value": 1
+        },
+        {
+          "path": ["from", "forecast", "confidence"],
+          "value": 1
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "掛け算が無ければ出さない",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["trip"],
+          "value": null
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "別の事業者の代わりは出さない",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["alternatives", "to", 0, "station", "system_id"],
+          "value": "hellocycling"
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "丸めの境目",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["trip", "p_trip"],
+          "value": 0.575
+        },
+        {
+          "path": ["from", "forecast", "p_bike"],
+          "value": 0.825
+        },
+        {
+          "path": ["to", "forecast", "p_dock"],
+          "value": 0.697
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "両端の基の観測が違えば、古いほうを言う",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["to", "forecast", "base_observed_at"],
+          "value": "2026-09-13T06:14:00.000Z"
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    },
+    {
+      "name": "出発の貸出が止まっている",
+      "response": "trip_check",
+      "patches": [
+        {
+          "path": ["from", "is_renting"],
+          "value": false
+        }
+      ],
+      "now": "2026-09-13T06:23:00.000Z"
+    }
+  ],
+  "trends": [
+    {
+      "name": "本番の応答のまま（借りる）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "本番の応答のまま（返す）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "return",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "0 時をまたいだ直後（日本時間の 11 月 13 日 0:05）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-12T15:05:00.000Z"
+    },
+    {
+      "name": "今日の終わり（23:59）",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-12T14:59:59.000Z"
+    },
+    {
+      "name": "平日の祝日",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 1, "dow_type"],
+          "value": "sun_holiday"
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "土曜の祝日",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 2, "dow_type"],
+          "value": "sun_holiday"
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "丸めの境目",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 0, "p_bike"],
+          "value": [
+            0.575,
+            0.576,
+            0.824,
+            0.825,
+            0.6,
+            0.0,
+            1,
+            0.99,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "その意図の時間が 1 つも無い",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 0, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 1, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 2, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 3, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 4, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 5, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        {
+          "path": ["trend", "days", 6, "p_bike"],
+          "value": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ]
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "傾向がまだ無い",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend"],
+          "value": null
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "応答が古く、今日の行が無い",
+      "response": "station_detail_trend",
+      "patches": [],
+      "intent": "borrow",
+      "now": "2026-11-25T03:00:00.000Z"
+    }
+  ]
+}

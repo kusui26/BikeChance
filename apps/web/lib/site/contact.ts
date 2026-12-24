@@ -5,7 +5,7 @@
  * CI のビルドには入っていないので、そのときは `null` を返し、頁は「準備中」と出す——
  * `/v1/meta` の控え（`contact@example.com`）は**公開の頁には出さない**（実在しない宛先を案内しない）。
  */
-import { z } from "zod";
+import * as z from "zod";
 
 const contactEmailSchema = z.email();
 
