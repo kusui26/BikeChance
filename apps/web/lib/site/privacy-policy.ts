@@ -27,6 +27,9 @@ export const DATABASE_LOG_RETENTION_DAYS = 7;
 /** 制定の日。**公開する日（W10 の 11/12 の枠）に合わせる。** ずれたらここを直す。 */
 export const PRIVACY_POLICY_ESTABLISHED = "2026年11月12日";
 
+/** 最後に変えた日。**公開する日に合わせる。** 変えたことも 1 行で書く。 */
+export const PRIVACY_POLICY_REVISED = "2026年12月27日";
+
 /** 0.01 度 ≒ 1.1 km（緯度方向）。文には「約 1 km」と書く。 */
 const QUANTUM_KM_TEXT = "約 1 km";
 
@@ -101,7 +104,7 @@ const STORED: TextSection = {
     },
   ],
   notes: [
-    `この Web サイトを見たときも、見た頁や IP アドレスなどがホスティング事業者の記録に最長 ${HOSTING_LOG_RETENTION_DAYS} 日残ります。`,
+    `この Web サイトを見たときも、見たページや IP アドレスなどがホスティング事業者の記録に最長 ${HOSTING_LOG_RETENTION_DAYS} 日残ります。`,
     "これらの事業者は国外の事業者で、記録が日本の外で保存されることがあります。",
   ],
 };
@@ -133,6 +136,10 @@ const EXTERNAL: TextSection = {
       text: "地図の表示、目的地の検索（入力した文字と地図の範囲）、自転車での所要時間の計算（出発と到着のポートの位置）には、Apple の地図のサービスを使います。これらの情報の扱いは Apple のプライバシーポリシーによります。",
     },
     {
+      term: "公式アプリへのリンク",
+      text: "ポートの画面の「予約・利用は公式アプリで」を押すと、事業者のアプリかホームページ（HELLO CYCLING はそのポートのページ）、または App Store が開きます。開いた先での情報の扱いは、各事業者と Apple のプライバシーポリシーによります。",
+    },
+    {
       term: "広告・解析",
       text: "広告、解析、クラッシュ報告のための外部のサービス（SDK）は組み込んでいません。",
     },
@@ -154,8 +161,9 @@ const CONTACTS_RECEIVED: TextSection = {
 const CHANGES: TextSection = {
   heading: "8. このポリシーの変更",
   paragraphs: [
-    "このポリシーを変えるときは、この頁で知らせます。",
+    "このポリシーを変えるときは、このページで知らせます。",
     `制定：${PRIVACY_POLICY_ESTABLISHED}`,
+    `改定：${PRIVACY_POLICY_REVISED}（公式アプリへのリンクについて書き足しました）`,
   ],
 };
 

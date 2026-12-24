@@ -242,6 +242,16 @@ describe("応答", () => {
     );
   });
 
+  it("**予約や貸し出しへ進む先を、そのポートの系統で返す**（D-60）", async () => {
+    const outcome = await ask();
+    if (!outcome.ok) throw new Error("ok を期待した");
+    expect(outcome.response.official_app).toEqual({
+      target: "port",
+      service_name: "HELLO CYCLING",
+      url: "https://www.hellocycling.jp/app/port/detail/s-1?referrer=odpt",
+    });
+  });
+
   it("**`capacity_est` は `capacity` と別の欄**（W5-14）", async () => {
     const outcome = await ask();
     if (!outcome.ok) throw new Error("ok を期待した");

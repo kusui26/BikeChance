@@ -19,6 +19,7 @@ import {
   CREDIT_PREFACE,
   SYSTEM_IDS,
   isStale,
+  officialAppFor,
   staleAfterSeconds,
   stationDetailResponseSchema,
   type FeedStatus,
@@ -94,6 +95,7 @@ export const buildStationDetailResponse = (params: {
       holidays: new Set(params.holidays),
       now: params.now,
     }),
+    official_app: officialAppFor(params.row.system_id, params.row.station_id),
     // **そのポートのシステムだけ。** 地図と違い 1 系統しか関係しない
     feeds: [feed],
     attribution_preface: CREDIT_PREFACE,

@@ -91,7 +91,7 @@ export const SYSTEMS: Readonly<Record<SystemId, SystemDefinition>> = {
   },
   "docomo-cycle": {
     system_id: "docomo-cycle",
-    display_name: "ドコモ・バイクシェア",
+    display_name: "NOLL（ドコモ・バイクシェア）",
     operator_name: "株式会社ドコモ・バイクシェア / 公共交通オープンデータ協議会",
     operator_name_ascii: "DOCOMO BIKESHARE, INC.",
     dataset_name: "ドコモ・バイクシェア バイクシェア関連情報",

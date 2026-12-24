@@ -141,6 +141,9 @@ const FEEDBACK: TextSection = {
   ],
 };
 
+/** 使い方の頁にも出す節（確率の読み方・時点・対応する事業者）。 */
+export const GUIDE_FAQ: readonly TextSection[] = [READ_PROBABILITY, WHEN_OBSERVED, COVERAGE];
+
 export const SUPPORT_FAQ: readonly TextSection[] = [
   READ_PROBABILITY,
   WHEN_OBSERVED,

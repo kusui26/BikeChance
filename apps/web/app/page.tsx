@@ -1,20 +1,71 @@
+import Link from "next/link";
 import { DataCredits } from "@/app/_components/data-credits";
+import { PhoneShot } from "@/app/_components/phone-shot";
+import { SiteHeader } from "@/app/_components/site-header";
 import { SiteLinks } from "@/app/_components/site-links";
-import { MAIN_STYLE, TITLE_STYLE } from "@/app/_components/styles";
+import { StoreLink, StoreNote } from "@/app/_components/store-link";
+import styles from "@/app/_components/site.module.css";
+import { FACTS, FEATURES, HERO, NOT_OFFICIAL, SHOTS, type Feature } from "@/lib/site/landing";
 
 const Home = () => (
-  <main style={MAIN_STYLE}>
-    <h1 style={TITLE_STYLE}>BikeChance</h1>
-    <p style={{ marginTop: 0, fontSize: "1.05rem" }}>
-      シェアサイクルのポートに着いたとき、自転車を借りられる／返せる確率を表示します。
-    </p>
-    <p style={{ color: "#555" }}>
-      現在は開発中です。スマートフォン向け Web 版はこの場所に公開予定で、まずは iPhone
-      アプリを先行して開発しています。
-    </p>
-    <DataCredits />
-    <SiteLinks />
+  <main className={styles.page}>
+    <SiteHeader />
+    <Hero />
+    <Features />
+    <Facts />
+    <div className={styles.text}>
+      <p className={styles.note}>{NOT_OFFICIAL}</p>
+      <DataCredits />
+      <SiteLinks />
+    </div>
   </main>
+);
+
+const Hero = () => (
+  <section className={styles.hero}>
+    <div>
+      <h1 className={styles.heroTitle}>{HERO.title}</h1>
+      <p className={styles.heroLead}>{HERO.lead}</p>
+      <div className={styles.actions}>
+        <StoreLink />
+        <Link href="/guide">使い方を見る</Link>
+      </div>
+      <StoreNote />
+    </div>
+    <div className={styles.heroShots}>
+      <div className={styles.heroMap}>
+        <PhoneShot shot={SHOTS.map} />
+      </div>
+      <PhoneShot shot={SHOTS.port} eager />
+    </div>
+  </section>
+);
+
+const Features = () => (
+  <section aria-label="できること" className={styles.features}>
+    {FEATURES.map((feature) => (
+      <FeatureView key={feature.heading} feature={feature} />
+    ))}
+  </section>
+);
+
+const FeatureView = ({ feature }: { readonly feature: Feature }) => (
+  <article className={styles.feature}>
+    <h2 className={styles.featureTitle}>{feature.heading}</h2>
+    <p className={styles.featureText}>{feature.text}</p>
+    <PhoneShot shot={feature.shot} />
+  </article>
+);
+
+const Facts = () => (
+  <ul className={styles.facts}>
+    {FACTS.map((fact) => (
+      <li key={fact.value} className={styles.fact}>
+        <strong className={styles.factValue}>{fact.value}</strong>
+        {fact.note}
+      </li>
+    ))}
+  </ul>
 );
 
 export default Home;

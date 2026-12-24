@@ -38,11 +38,11 @@ describe("サポートの文の部品（W10-07）", () => {
     expect(joinJa("ドコモ・バイクシェア", "が")).toBe("ドコモ・バイクシェアが");
   });
 
-  it("事業者の名前は共有の定義から（「HELLO CYCLING とドコモ・バイクシェア」）", () => {
+  it("事業者の名前は共有の定義から（「HELLO CYCLING と NOLL（ドコモ・バイクシェア）」）", () => {
     for (const id of SYSTEM_IDS) {
       expect(SYSTEM_NAMES_TEXT).toContain(SYSTEMS[id].display_name);
     }
-    expect(SYSTEM_NAMES_TEXT).toBe("HELLO CYCLING とドコモ・バイクシェア");
+    expect(SYSTEM_NAMES_TEXT).toBe("HELLO CYCLING と NOLL（ドコモ・バイクシェア）");
   });
 });
 
@@ -50,7 +50,9 @@ describe("サポートの文は、動いている作りと一致する", () => {
   it("取得の間隔と、事業者ごとの更新の周期を書く", () => {
     const text = allText();
     expect(text).toContain("データを約 1 分ごとに取りに行っています");
-    expect(text).toContain("HELLO CYCLING が約 5 分ごと、ドコモ・バイクシェアが約 80 秒ごとに更新");
+    expect(text).toContain(
+      "HELLO CYCLING が約 5 分ごと、NOLL（ドコモ・バイクシェア）が約 80 秒ごとに更新",
+    );
   });
 
   it("予測の周期と水平（5 分先から 3 時間先までの 10 の時点）", () => {

@@ -436,6 +436,22 @@ export const stationTrendSchema = z.object({
   days: z.array(trendDaySchema).length(TREND_DAYS),
 });
 
+/** 公式アプリへの行き先の種類。`port` はこのポートのページ、`store` は App Store のページ。 */
+export const OFFICIAL_APP_TARGETS = ["port", "store"] as const;
+
+/**
+ * 事業者の公式アプリへの行き先（D-60。組み方は `official-app.ts`）。
+ *
+ * **iOS は知らない `target` でも行を出す**（開く先の名前だけを言う）ので、種類は足せる。
+ */
+export const officialAppSchema = z.object({
+  target: z.enum(OFFICIAL_APP_TARGETS),
+  /** 利用者が知っているサービスの名前。 */
+  service_name: z.string().min(1),
+  /** **https だけ。** 別のアプリを直接起こす形は配らない。 */
+  url: z.url({ protocol: /^https$/ }),
+});
+
 /**
  * `/v1/stations/{system}/{station_id}` の応答（開発プラン §8.3 の 2 行目、W5 の PR F）。
  *
@@ -460,6 +476,8 @@ export const stationDetailResponseSchema = z.object({
    * 版が古い（`TREND_MAX_AGE_DAYS`）ポートは null。
    */
   trend: stationTrendSchema.nullable(),
+  /** 予約や貸し出しへ進む先（1.2 から使う。前の版のアプリは読まない）。 */
+  official_app: officialAppSchema,
   /** **そのポートのシステムだけ**。地図と違い 1 系統しか関係しない。 */
   feeds: z.array(feedStatusSchema),
   attribution_preface: attributionPrefaceSchema,
@@ -497,5 +515,6 @@ export type ForecastCurve = z.infer<typeof forecastCurveSchema>;
 export type RecentHour = z.infer<typeof recentHourSchema>;
 export type TrendDay = z.infer<typeof trendDaySchema>;
 export type StationTrend = z.infer<typeof stationTrendSchema>;
+export type OfficialApp = z.infer<typeof officialAppSchema>;
 export type StationDetailResponse = z.infer<typeof stationDetailResponseSchema>;
 export type Problem = z.infer<typeof problemSchema>;
