@@ -107,7 +107,7 @@ select is(
 );
 select is(
   (select value from public.app_config where key = 'forest_stale_days'),
-  '42', '森の閾値は既定の 42 日に戻した（0068。次の森を 2026-12-14 に昇格した。0067 までは一時的に延ばしていた）'
+  '63', '森の閾値は一時 63 日（0070。表彰式（2027-02-20）まで森を変えないため。既定は 42 日）'
 );
 select is(
   (select value from public.app_config where key = 'shadow_fail_cycles'),
@@ -133,7 +133,7 @@ select is(public.check_forest_freshness() -> 'alerts', '0'::jsonb,
 -- ────────────────────────────────────────────────────────────────
 -- 森：境目（41 日は鳴らない・42 日で鳴る）
 -- ────────────────────────────────────────────────────────────────
--- **境目は 0058 の 42 日で試す。** 0060 の 49 日は W11 までの一時的な値で、仕組みは同じ
+-- **境目は 0058 の 42 日（既定）で試す。** 0070 の 63 日は一時的な値で、仕組みは同じ
 -- （閾値を app_config から読むことは、下の「閾値は app_config から読む」で試す）
 update public.app_config set value = '42' where key = 'forest_stale_days';
 delete from public.alert_state;
