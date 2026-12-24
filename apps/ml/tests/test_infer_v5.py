@@ -4,8 +4,9 @@
 
   * **v5 の列は、当てはめと同じ値になる**——推論が版の表の要る枠だけを読んで作った 14 列が、
     日次の表から作り直す当てはめの道（`jobs/profile_days.py`）とビット単位で同じ
-  * **v5 の森を歩く周期だけ読む**——v4 の森だけの周期は、読む表も記録も今までと同じ。shadow が v5 の
-    ときも、active の結果は変わらず、84 日の表は active を配ってから読む
+  * **v5 の森を歩く周期だけ読む**——v4 の森だけの周期は、読む表も記録も今までと同じ。shadow だけが
+    v5 のときは、足りない枠と 84 日の表を active を配ってから読み、**そこで何が起きても active の
+    読み・値・記録は変わらない**
   * **作れなかった周期は、欠けのまま歩かない**——合成器は全セル B3、森だけの版は配らない（契約 33）
 
 いまの形（v4）の予測が変わらないことは `test_serving_golden.py` が見る。
@@ -13,12 +14,13 @@
 
 import io
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pytest
 
@@ -88,11 +90,22 @@ LONG_BODY: Final[bytes] = profile_bytes(_long_table())
 
 @dataclass
 class V5Port(FakePort):
-    """**84 日の表を取りに来たことも、書いた順に残す**口（`events` の `long`）。"""
+    """**表を取りに来たことも、書いた順に残す**口（`events` の `short`・`long`）。"""
+
+    #: active の予測ログを置いた後の、28 日の表の読みを落とす例外（shadow のぶんの読みだけに当たる）
+    broken_after_serving: Exception | None = None
+    #: 1 つめの予測ログを置いた後に現れる版（朝の回が、周期の途中で前日の版を置いた形）
+    arriving: dict[str, bytes] = field(default_factory=dict)
+
+    def upload_forecast_log(self, path: str, body: bytes) -> None:
+        super().upload_forecast_log(path, body)
+        self.profiles.update(self.arriving)
 
     def download_range(self, bucket: str, path: str, byte_range: str) -> Piece | None:
-        if path.endswith(f"/{profile.LONG_NAME}.parquet"):
-            self.events.append("long")
+        name = "long" if path.endswith(f"/{profile.LONG_NAME}.parquet") else "short"
+        self.events.append(name)
+        if name == "short" and self.broken_after_serving is not None and "log" in self.events:
+            raise self.broken_after_serving
         return super().download_range(bucket, path, byte_range)
 
 
@@ -238,9 +251,15 @@ def _fitted_world(at: datetime, holidays: tuple[date, ...]) -> V5Port:
     return port
 
 
-def _served(port: V5Port, system_id: str, at: datetime, holidays: tuple[date, ...]) -> Features:
-    """推論の道：要る枠だけを読み、表に列を足す。"""
-    features = read_features(port, system_id, at, frozenset(holidays), V5)
+def _served(
+    port: V5Port,
+    system_id: str,
+    at: datetime,
+    holidays: tuple[date, ...],
+    read_for: tuple[str, ...] = V5,
+) -> Features:
+    """推論の道：要る枠だけを読み、表に列を足す。`read_for` は先の読みの族（配る版で決まる）。"""
+    features = read_features(port, system_id, at, frozenset(holidays), read_for)
     return with_added(port, features, lightgbm_artifact.to_predictor(FOREST_V5))
 
 
@@ -290,12 +309,27 @@ def test_reading_only_the_needed_cells_gives_the_same_columns(
     assert full.profile.bytes_read > partial.profile.bytes_read
 
 
+@pytest.mark.parametrize("system_id", serving.SYSTEMS)
+@pytest.mark.parametrize(("at", "holidays"), test_infer.PARITY_TIMES)
+def test_the_rest_read_later_gives_the_same_columns(
+    at: datetime, holidays: tuple[date, ...], system_id: str
+) -> None:
+    """**到着の枠だけを先に読み、残りを後で読み足しても同じ列**（shadow だけが v5 の周期の形）。"""
+    port = _fitted_world(at, holidays)
+    later = _served(port, system_id, at, holidays, read_for=())
+    at_once = _served(_fitted_world(at, holidays), system_id, at, holidays)
+    assert later.added is not None and later.added.table is not None
+    assert at_once.added is not None and at_once.added.table is not None
+    assert later.added.table.equals(at_once.added.table)
+    assert later.added.reads.flow is not None, "足りない枠を読み足した"
+    assert at_once.added.reads.flow is None, "先に足りる枠を読んでいれば、読み足さない"
+
+
 def test_a_missing_flow_cell_would_change_the_columns(monkeypatch: pytest.MonkeyPatch) -> None:
     """**上の検査が空振りしていない**：流れの途中の枠を 1 つ抜くと、列が変わる。"""
     full = _served(_fitted_world(AT, ()), SYSTEM, AT, ())
     cells = flow_ahead.flow_cells(AT, frozenset())
-    # `prof_*` が引かない枠（到着の枠でない、途中の枠）を抜く
-    middle = next(one for one in cells[1:] if one not in profile.serving_cells(AT, frozenset()))
+    middle = _flow_only_cell()
     monkeypatch.setattr(
         added_columns, "flow_cells", lambda at, holidays: [one for one in cells if one != middle]
     )
@@ -326,8 +360,8 @@ def test_without_a_v5_forest_nothing_new_is_read_or_recorded() -> None:
 
 
 # ── shadow が v5（12/30 からの形）─────────────────────────────
-#: 周期ごとに変わる記録（所要・メモリ・28 日の表の下り）。**ほかは shadow がいても変わらない。**
-VARYING: Final[tuple[str, ...]] = ("_ms", "_mb", "profile_bytes", "shadow")
+#: 周期ごとに変わる記録（所要・メモリ）と shadow の欄。**ほかは shadow がいても変わらない。**
+VARYING: Final[tuple[str, ...]] = ("_ms", "_mb", "shadow", "reference_cache")
 
 
 def _steady(recorded: Mapping[str, object]) -> dict[str, object]:
@@ -338,33 +372,123 @@ def _steady(recorded: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-def test_a_v5_shadow_leaves_the_active_as_it_is() -> None:
-    """**active（v4）の配った行・予測ログ・記録は、v5 の shadow がいてもいなくても同じ。**"""
+def _untouched(port: V5Port) -> Mapping[str, object]:
+    """**active（v4）の周期が、shadow のいない周期と 1 つも違わない**ことを確かめる。
+
+    見るのは、読んだ範囲・配った行・閉じ方・予測ログのバイト列・記録（所要とメモリのほか）。
+    返すのは shadow の記録。
+    """
     alone = _world(active="v4")
-    before = _cycle(alone)
-    port = _world(active="v4", shadow="v5")
-    after = _cycle(port)
+    alone.profiles = dict(port.profiles)
+    before, after = _cycle(alone), _cycle(port)
+    assert port.ranges[: len(alone.ranges)] == alone.ranges
     assert port.written == alone.written
     assert port.finished == alone.finished
     active_log = test_infer._log_path(composite_fixture.VERSION)
     assert port.logs[active_log] == alone.logs[active_log]
     assert _steady(after) == _steady(before)
-    shadow = _mapping(after["shadow"])
+    return _mapping(after["shadow"])
+
+
+def test_a_v5_shadow_leaves_the_active_as_it_is() -> None:
+    """**active（v4）の読み・配った行・予測ログ・記録は、v5 の shadow がいてもいなくても同じ。**"""
+    shadow = _untouched(_world(active="v4", shadow="v5"))
     assert (shadow["status"], shadow["forecast_log"]) == ("ok", "ok")
     added = _mapping(shadow["added"])
     assert (added["families"], added["reason"]) == (["fl", "lg"], None)
-    assert added["long_profile_date"] == YESTERDAY.isoformat()
-    assert isinstance(added["long_profile_bytes"], int) and added["long_profile_bytes"] > 0
+    for name in ("flow_profile", "long_profile"):
+        assert (added[f"{name}_date"], added[f"{name}_reason"]) == (YESTERDAY.isoformat(), None)
+        fetched = added[f"{name}_bytes"]
+        assert isinstance(fetched, int) and fetched > 0
 
 
-def test_the_long_table_is_read_after_the_active_is_served() -> None:
-    """**shadow だけが読む表は、active を配って予測ログを置いてから読む**（契約 34）。"""
-    port = _world(active="v4", shadow="v5")
+def test_what_only_the_shadow_reads_comes_after_the_active_is_served() -> None:
+    """**shadow だけが読む表と枠は、active を配って予測ログを置いてから読む**（契約 34）。"""
+    alone, port = _world(active="v4"), _world(active="v4", shadow="v5")
+    _cycle(alone)
     _cycle(port)
     first_log = port.events.index("log")
-    assert "long" not in port.events[:first_log]
+    assert port.events[: first_log + 1] == alone.events
     assert port.events[-1] == "log", "最後が shadow の予測ログ"
-    assert set(port.events[first_log + 1 : -1]) == {"long"}
+    later = port.events[first_log + 1 : -1]
+    assert set(later) == {"short", "long"}
+    assert later == sorted(later, reverse=True), "28 日の表の残り → 84 日の表"
+
+
+def _flow_only_cell() -> tuple[str, int]:
+    """FL だけが引く枠（`prof_*` が引かない、途中の枠）。"""
+    needed = profile.serving_cells(AT, frozenset())
+    return next(one for one in flow_ahead.flow_cells(AT, frozenset())[1:] if one not in needed)
+
+
+def _doubled(table: pa.Table, cell: tuple[str, int]) -> bytes:
+    """1 つの枠に、同じセルを 2 行入れた版（`CorruptProfileError` で止まる形）。"""
+    rows = [row for row in table.to_pylist() if (row["dow_type"], row["slot15"]) == cell]
+    extra = pa.Table.from_pylist(rows[:1], schema=profile.PROFILE_SCHEMA)
+    keys = [(one, "ascending") for one in profile.PROFILE_ORDER]
+    return profile_bytes(pa.concat_tables([table, extra]).sort_by(keys))
+
+
+def _b3_values() -> list[tuple[object, ...]]:
+    """同じ B3 を配った周期の値。"""
+    port = _world()
+    _cycle(port)
+    return _sent(port)
+
+
+def test_a_broken_slot_that_only_v5_reads_does_not_reach_the_active() -> None:
+    """**FL だけが引く枠が壊れていても、v4 の active はプロファイルを失わない**（契約 34）。
+
+    読みを 1 つに束ねると、shadow のぶんの行群の不具合で active まで全セル B3 に落ちる。
+    """
+    port = _world(active="v4", shadow="v5")
+    path = profile_path(YESTERDAY, profile.PROFILE_NAME)
+    port.profiles[path] = _doubled(test_infer.PROFILE_TABLE, _flow_only_cell())
+    shadow = _untouched(port)
+    assert _mapping(port.details[-1])["profile_reason"] is None
+    added = _mapping(shadow["added"])
+    assert (added["reason"], added["flow_profile_reason"]) == (
+        serving_columns.NO_FLOW_PROFILE,
+        "failed:CorruptProfileError",
+    )
+    assert _logged(port, V5_VERSION) == _b3_values(), "shadow の合成器は全セル B3 で歩く"
+
+
+def test_a_storage_failure_after_serving_stays_in_the_shadow() -> None:
+    """**active を配った後の読みが落ちても、active の結果は変わらない。**"""
+    port = _world(active="v4", shadow="v5")
+    port.broken_after_serving = TimeoutError("28 日の表の読み足し")
+    added = _mapping(_untouched(port)["added"])
+    assert (added["reason"], added["flow_profile_reason"]) == (
+        serving_columns.NO_FLOW_PROFILE,
+        "failed:TimeoutError",
+    )
+    assert "long" not in port.events, "残りを読めなければ、84 日の表は見に行かない"
+
+
+def test_the_rest_comes_from_the_edition_the_cycle_already_read() -> None:
+    """**読み足すのは、先に読んだのと同じ日の版。** 周期の途中で前日の版が置かれても混ぜない。"""
+    older = YESTERDAY - timedelta(days=1)
+    port = _world(active="v4", shadow="v5", long=older)
+    path = profile_path(YESTERDAY, profile.PROFILE_NAME)
+    put_profile(port, older)
+    port.arriving = {path: port.profiles.pop(path)}
+    recorded = _cycle(port)
+    assert recorded["profile_date"] == older.isoformat()
+    added = _mapping(_mapping(recorded["shadow"])["added"])
+    assert (added["flow_profile_date"], added["reason"]) == (older.isoformat(), None)
+    assert path in port.profiles, "周期の途中で前日の版が現れた（仕込みの確かめ）"
+
+
+@pytest.mark.parametrize("feature_set", ["v5", "v5-fl", "v9", ""])
+@pytest.mark.parametrize("kind", [registry.COMPOSITE_KIND, registry.LIGHTGBM_KIND, "someday"])
+def test_a_shadow_row_that_cannot_be_served_changes_nothing(kind: str, feature_set: str) -> None:
+    """**開けない・配れない shadow の行がいても、active の読みは広がらない**（行の版は見ない）。"""
+    port = _world(active="v4")
+    port.shadow = _row("composite-v1-nothing", kind, feature_set, "composite/none.gz", "shadow")
+    shadow = _untouched(port)
+    assert str(shadow["status"]).startswith("failed:")
+    assert "added" not in shadow
 
 
 @pytest.mark.parametrize("system_id", serving.SYSTEMS)
@@ -411,7 +535,9 @@ def test_a_v5_composite_serves_its_forest_on_the_added_columns() -> None:
     recorded = _cycle(port)
     assert _mapping(recorded["composite"])["route"] == "gated"
     assert (recorded["feature_set"], recorded["model_feature_set"]) == ("v5", "v5")
-    assert _mapping(recorded["added"])["reason"] is None
+    added = _mapping(recorded["added"])
+    assert added["reason"] is None
+    assert "flow_profile_bytes" not in added, "FL の枠は先の 1 度で読む（読み足しは無い）"
     assert _log_of(port, V5_VERSION).schema.metadata[b"feature_set"] == b"v5"
     features = read_features(_world(), SYSTEM, AT, frozenset(), V5)
     made = with_added(_world(), features, composite.to_predictor(_v5_composite()))
@@ -439,9 +565,7 @@ def _b3_only(port: V5Port) -> Mapping[str, object]:
         "forest_rows": {"bike": 0, "dock": 0},
     }
     assert recorded["feature_set"] == "v4", "配った行は、足した列を読んでいない"
-    b3 = _world()
-    _cycle(b3)
-    assert _sent(port) == _sent(b3), "同じ B3 を active にしたときと同じ値"
+    assert _sent(port) == _b3_values(), "同じ B3 を active にしたときと同じ値"
     return _mapping(recorded["added"])
 
 
@@ -456,16 +580,30 @@ def test_a_broken_long_table_is_not_read_as_empty() -> None:
     """**壊れた 84 日の表も、欠けとして歩かない。** 1 つ古い版にも下がらない（28 日の表と同じ）。"""
     port = _world(active="v5")
     needed = profile.serving_cells(AT, frozenset())[0]
-    rows = [row for row in _long_table().to_pylist() if (row["dow_type"], row["slot15"]) == needed]
-    doubled = pa.concat_tables(
-        [_long_table(), pa.Table.from_pylist(rows[:1], schema=profile.PROFILE_SCHEMA)]
-    )
-    ordered = doubled.sort_by([(one, "ascending") for one in profile.PROFILE_ORDER])
-    port.profiles[profile_path(YESTERDAY, profile.LONG_NAME)] = profile_bytes(ordered)
+    port.profiles[profile_path(YESTERDAY, profile.LONG_NAME)] = _doubled(_long_table(), needed)
     port.profiles[profile_path(YESTERDAY - timedelta(days=1), profile.LONG_NAME)] = LONG_BODY
     added = _b3_only(port)
     assert added["reason"] == "no_long_profile"
     assert added["long_profile_reason"] == "failed:CorruptProfileError"
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        pc.equal(_long_table().column("dow_type"), "sat"),
+        pc.equal(_long_table().column("system_id"), "docomo-cycle"),
+        pc.equal(_long_table().column("system_id"), "nowhere"),
+    ],
+    ids=["other-day-type", "other-system", "empty"],
+)
+def test_a_long_table_without_the_needed_cells_is_as_good_as_none(kept: pa.ChunkedArray) -> None:
+    """**開けても、引くセルがどのポートにも無い 84 日の表では歩かない**（列がすべて欠けになる）。"""
+    port = _world(active="v5")
+    port.profiles[profile_path(YESTERDAY, profile.LONG_NAME)] = profile_bytes(
+        _long_table().filter(kept)
+    )
+    added = _b3_only(port)
+    assert (added["reason"], added["long_profile_reason"]) == ("failed:HollowProfileError", None)
 
 
 def test_without_the_short_table_the_long_one_is_not_read() -> None:
@@ -490,13 +628,10 @@ def test_a_failure_while_adding_is_recorded_not_fatal(monkeypatch: pytest.Monkey
 def test_a_v5_composite_shadow_without_the_long_table_walks_as_b3() -> None:
     """**shadow の合成器も、作れなかった周期は全セル B3 で歩く**（配ったときと同じ形。契約 33）。"""
     port = _world(active="v4", shadow="v5", long=None)
-    recorded = _cycle(port)
-    b3 = _world()
-    _cycle(b3)
-    shadow = _mapping(recorded["shadow"])
+    shadow = _untouched(port)
     assert shadow["status"] == "ok"
     assert _mapping(shadow["added"])["reason"] == "no_long_profile"
-    assert _logged(port, V5_VERSION) == _sent(b3)
+    assert _logged(port, V5_VERSION) == _b3_values()
 
 
 # ── 森だけの版（合成器でない）────────────────────────────────

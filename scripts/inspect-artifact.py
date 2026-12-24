@@ -50,7 +50,7 @@
 
 **門の表も開く**（`lightgbm/<版>.gates.json.gz`。`--file` のときは `--gates`）。**この森と
 組か**（表が持つ森の SHA-256）を確かめ、LightGBM に回すセルの数を system × ターゲットで出す。
-**合格**：特徴量の版がいまと同じで、門の表があり、この森と組であること。
+**合格**：配れる特徴量の版（推論が列を作れる v4 と v5）で、門の表があり、この森と組であること。
 
     ./.venv/bin/python ../../scripts/inspect-artifact.py --version lgbm-v1-20261008
     ./.venv/bin/python ../../scripts/inspect-artifact.py --file a.json.gz --gates a.gates.json.gz
@@ -59,8 +59,8 @@
 
 **読めた＝部品の SHA-256・門の表と森の組・書式 2 の B3・削ったセル（足していない）が合う**
 （`models/composite.py` が照合する）。ここでは**特徴量の版**も照合し、部品の版・学習日（和集合）・
-**LightGBM の最終学習日**・森を歩くセルの数・削ったセルを出す。**合格**：読めて、特徴量の版が
-いまと同じであること。
+**LightGBM の最終学習日**・森を歩くセルの数・削ったセルを出す。**合格**：読めて、配れる特徴量の
+版であること。
 
     ./.venv/bin/python ../../scripts/inspect-artifact.py --version composite-v1-20261012
 """
@@ -81,10 +81,9 @@ from bikechance_ml.baselines import artifact as baseline_artifact
 from bikechance_ml.baselines import climatology
 from bikechance_ml.baselines.climatology import SLOTS_PER_DAY
 from bikechance_ml.config import read_storage_config
-from bikechance_ml.features import profile
+from bikechance_ml.features import feature_sets, profile
 from bikechance_ml.features.arrays import Bools
 from bikechance_ml.features.calendar import DOW_TYPE_ORDER
-from bikechance_ml.features.constants import FEATURE_SET
 from bikechance_ml.features.grid import profile_path
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
 from bikechance_ml.models import artifact as lightgbm_artifact
@@ -303,15 +302,24 @@ def gate_lines(table: gate_tables.GateTable) -> list[str]:
     ]
 
 
+def refusal(feature_set: str) -> str | None:
+    """**配れない特徴量の版なら、不合格の文**（登録簿が配る前に見るのと同じ決まり）。"""
+    if feature_sets.is_placeable(feature_set):
+        return None
+    servable = "・".join(feature_sets.placeable_names())
+    return f"**不合格**：特徴量の版が {feature_set}（推論が列を作れて配れるのは {servable}）"
+
+
 def lightgbm_verdict(
     artifact: lightgbm_artifact.LightGbmArtifact, gates_body: bytes | None, body: bytes
 ) -> tuple[str, gate_tables.GateTable | None]:
     """判定の文と、この森と組の門の表。**表が None なら不合格。**
 
-    合格は、特徴量の版がいまと同じで、門の表があり、この森と組であること。
+    合格は、配れる特徴量の版で、門の表があり、この森と組であること。
     """
-    if artifact.feature_set != FEATURE_SET:
-        return f"**不合格**：特徴量の版が {artifact.feature_set}（いまは {FEATURE_SET}）", None
+    refused = refusal(artifact.feature_set)
+    if refused is not None:
+        return refused, None
     if gates_body is None:
         path = gate_tables.gates_path(artifact.model_version)
         return f"**不合格**：門の表がありません（{path}。合成器を組めない）", None
@@ -320,7 +328,7 @@ def lightgbm_verdict(
         gate_tables.refuse_other_forest(table, body)
     except gate_tables.GateTableError as error:
         return f"**不合格**：門の表が使えません（{error}）", None
-    return "**合格**：いまの特徴量の版で読め、門の表はこの森と組です", table
+    return f"**合格**：配れる特徴量の版（{artifact.feature_set}）で、門の表はこの森と組です", table
 
 
 def inspect_lightgbm(source: registry.ReadsModels, body: bytes, gates: str | None) -> int:
@@ -358,21 +366,17 @@ def composite_lines(artifact: composite.CompositeArtifact, size_bytes: int) -> l
 
 
 def inspect_composite(body: bytes) -> int:
-    """合成器を開く。**読めなければ（照合に落ちれば）不合格**、特徴量の版が違っても不合格。"""
+    """合成器を開く。**読めなければ（照合に落ちれば）不合格**、配れない特徴量の版でも不合格。"""
     try:
         artifact = composite.from_bytes(body)
     except (ValueError, lightgbm_artifact.ArtifactMismatchError) as error:
         print(f"**不合格**：いまのコードでは読めません（{error}）")
         return 1
-    passed = artifact.feature_set == FEATURE_SET
-    message = (
-        "**合格**：部品と組が確かめられ、いまの特徴量の版で読めました"
-        if passed
-        else f"**不合格**：特徴量の版が {artifact.feature_set}（いまは {FEATURE_SET}）"
-    )
+    refused = refusal(artifact.feature_set)
+    passed = f"**合格**：部品と組が確かめられ、配れる特徴量の版（{artifact.feature_set}）です"
     lines = [*composite_lines(artifact, len(body)), *gate_lines(artifact.gates)]
-    print("\n".join([*lines, "", message]))
-    return 0 if passed else 1
+    print("\n".join([*lines, "", refused or passed]))
+    return 0 if refused is None else 1
 
 
 # ── ベースラインの成果物 ──────────────────────────────────────

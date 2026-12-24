@@ -7,7 +7,9 @@
 その周期に何を配るかは、読んだ側が版ごとに決める（契約 33）。
 
   * `read_short`：28 日の表（`profile.parquet`）。`prof_*` が引く到着の枠。**流れの列（FL）を
-    足す周期だけ**、いまの枠から到着の枠まで読む（`added_columns.short_cells`）
+    読む版を配る周期だけ**、いまの枠から到着の枠まで読む（`added_columns.short_cells`）
+  * `read_rest`：28 日の表の、**まだ読んでいない枠**。shadow だけが FL を読む周期に、active を
+    配った後で読み足す（shadow のために、active の読みを広げない。契約 34）
   * `read_long`：84 日の表（`long.parquet`）。長いプロファイルの列（LG）が引く到着の枠。
     **LG の列を足す周期だけ**読む
 
@@ -49,8 +51,10 @@ class ProfileRead:
     bytes_read: int
     #: 読むのに掛かった時間（無い版を確かめる往復・読み・形の確かめを含む）
     load_ms: int
-    #: 読めなかった理由。`missing`（2 日とも無い）か `failed:<例外の種類>`。読めたら None
+    #: 読めなかった理由。`missing`（どの日の版も無い）か `failed:<例外の種類>`。読めたら None
     reason: str | None
+    #: 読むと決めて読めたセル。**ここに無いセルは「表に無い」のではなく「読んでいない」**
+    cells: frozenset[tuple[str, int]] = frozenset()
 
 
 def read_short(
@@ -59,26 +63,45 @@ def read_short(
     holidays: frozenset[date],
     families: Sequence[str] = (),
 ) -> ProfileRead:
-    """28 日の表。**`families` は、その周期に足す列の族**（FL があれば、読む枠が増える）。"""
+    """28 日の表。**`families` は、配る版が読む列の族**（FL があれば、読む枠が増える）。"""
     return _read(
         source,
-        at,
+        _edition_days(at),
         profile.PROFILE_NAME,
         lambda: added_columns.short_cells(families, at, holidays),
     )
+
+
+def read_rest(
+    source: range_file.FetchesRanges, held: ProfileRead, cells: Cells
+) -> ProfileRead | None:
+    """28 日の表の、`cells` のうち**まだ読んでいないセル**。足りていれば None（要求も送らない）。
+
+    読むのは**先に読んだのと同じ日の版だけ**——途中で新しい版が置かれても、1 行の中に 2 つの日の
+    版を混ぜない。
+    """
+    rest = tuple(sorted(set(cells) - held.cells))
+    if held.edition is None or not rest:
+        return None
+    return _read(source, (held.edition.day,), profile.PROFILE_NAME, lambda: rest)
 
 
 def read_long(
     source: range_file.FetchesRanges, at: datetime, holidays: frozenset[date]
 ) -> ProfileRead:
     """84 日の表。引くのは到着の枠だけ（`prof_*` と同じセル）。"""
-    return _read(source, at, profile.LONG_NAME, lambda: profile.serving_cells(at, holidays))
+    return _read(
+        source,
+        _edition_days(at),
+        profile.LONG_NAME,
+        lambda: profile.serving_cells(at, holidays),
+    )
 
 
 def _read(
-    source: range_file.FetchesRanges, at: datetime, name: str, cells: Callable[[], Cells]
+    source: range_file.FetchesRanges, days: Sequence[date], name: str, cells: Callable[[], Cells]
 ) -> ProfileRead:
-    """**前日の版を読み、まだ無ければ 1 つ古い版。** 要る行群だけ。どんな失敗でも止めない。
+    """**`days` の順に版を探し、在る 1 つめを読む。** 要る行群だけ。どんな失敗でも止めない。
 
     **握り潰しにはならない**——失敗の種類は `reason` に残る（Storage の不調・前の並びの版・
     壊れた版・知らない失敗）。**下がるのは無いときだけ**：在るのに読めない版を飛ばして古い版を
@@ -87,13 +110,13 @@ def _read(
     started = time.monotonic_ns()
     counted = _Counted(source)
     try:
-        edition = _first_edition(counted, _edition_days(at), name, cells())
+        wanted = tuple(cells())
+        edition = _first_edition(counted, days, name, wanted)
     except Exception as cause:
-        reason: str | None = f"failed:{error_label(cause)}"
-        edition = None
-    else:
-        reason = None if edition is not None else MISSING
-    return ProfileRead(edition, sum(counted.sizes), ms_since(started), reason)
+        reason = f"failed:{error_label(cause)}"
+        return ProfileRead(None, sum(counted.sizes), ms_since(started), reason)
+    missing = None if edition is not None else MISSING
+    return ProfileRead(edition, sum(counted.sizes), ms_since(started), missing, frozenset(wanted))
 
 
 @dataclass

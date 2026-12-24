@@ -123,9 +123,10 @@ def families_of(sets: Iterable[FeatureSet]) -> tuple[str, ...]:
     return tuple(family for family in FAMILIES if family in wanted)
 
 
-def families_named(names: Iterable[str]) -> tuple[str, ...]:
-    """いくつかの版の**名前**から、足す族を合わせる（知らない版は足さない。`families_for`）。"""
-    return families_of(FEATURE_SETS[name] for name in names if name in FEATURE_SETS)
+def is_placeable(name: str) -> bool:
+    """置いて配れる版か。**知らない版は「配れない」。** 配る側・置く側・点検が、同じ 1 つを見る。"""
+    known = FEATURE_SETS.get(name)
+    return known is not None and known.placeable
 
 
 def placeable_names() -> tuple[str, ...]:

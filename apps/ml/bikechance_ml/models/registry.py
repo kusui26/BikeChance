@@ -340,8 +340,7 @@ def _refuse_unservable(model_feature_set: str, model_version: str) -> None:
     日内分・目標の曜日種別）で、**v0 から v4 まで 1 つも変わっていない**。
     「特徴量の表を読むモデルだけが版に縛られる」という区別である。
     """
-    known = feature_sets.FEATURE_SETS.get(model_feature_set)
-    if known is None or not known.placeable:
+    if not feature_sets.is_placeable(model_feature_set):
         servable = "・".join(feature_sets.placeable_names())
         raise FeatureSetMismatchError(
             f"{model_version} は feature_set {model_feature_set} で当てはめたもので、"

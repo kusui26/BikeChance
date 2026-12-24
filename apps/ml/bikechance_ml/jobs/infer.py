@@ -26,14 +26,15 @@ LightGBM は W4 以降（W3-18）。**予測テーブルを埋め始め、5 分�
 読めなかった周期に配らない**（W6-05、契約 33）。
 
 **v5 の森を歩く周期だけ、表に v5 の列を足す**（開発プランの D-54。`jobs/serving_columns.py`）。
-28 日の表の読む枠を増やし（7〜8 → 13 枠）、84 日の表も読む。**足すのは、その列を読む版にだけ**
-渡す表で、v4 の森と B3 には今までの表を渡す——v4 の森だけを配る間は、読む範囲も記録も配る値も
+28 日の表は途中の枠も要り（7〜8 → 13 枠）、84 日の表も読む。**足すのは、その列を読む版にだけ**
+渡す表で、v4 の森と B3 には今までの表を渡す——v4 の森だけの間は、読む範囲も記録も配る値も
 変わらない。列を作れなかった周期は、プロファイルを読めなかった周期と同じに扱う（契約 33）。
 
 **shadow は、active を配って予測ログを置いてから歩く**（W6 の PR E、W6-06、契約 34）。特徴量は
 作り直さず、**同じ表で予測して予測ログにだけ書く**——`station_forecasts` にも `inference_log` の
-列にも書かない。**shadow だけが v5 の森のときは、v5 の列もここで足す**（active を配った後）。
-shadow の例外は `detail.shadow` に詰め替え、**active の結果を変えない**。
+列にも書かない。**shadow だけが v5 の森のときは、足りない枠と 84 日の表をここで読む**——先に読むと、
+shadow のぶんの行群の不具合で active までプロファイルを失う。**active が何を読むかは、active の版
+だけで決まる。** shadow の例外は `detail.shadow` に詰め替え、**active の結果を変えない**。
 `prof_*` を読む shadow は、プロファイルを読めた周期だけ歩く（契約 33）。shadow を上げ下げする
 のは人である（`promote_model_version()`・`retire_model_version()`。契約 39）。
 
@@ -213,8 +214,8 @@ def read_features(
       3. **`at` までに入手できた予報**（`weather.serving_window`。W4 プラン §6.4）
       4. **前日のポートプロファイルの、要る行群だけ**（W6 の PR D。`serving_profiles.read_short`）
 
-    `families` は、この周期に歩く版が足す列の族（v5 の森がいなければ空）。**28 日の表の読む枠が
-    増えるだけ**で、ここで作る表は変わらない（足すのは `with_added`）。
+    `families` は、配る版が読む足す列の族（v5 の森でなければ空）。**28 日の表の読む枠が増える
+    だけ**で、ここで作る表は変わらない（足すのは `with_added`）。
     """
     (reference, reused), reference_ms = timed(lambda: reference_for(port, jst_date(at)))
     read = read_short(port, at, holidays, families)
@@ -495,7 +496,8 @@ class InferSummary:
     #: **読んだポートプロファイルの版**の日付。前日の版、朝の穴では 1 つ古い版（契約 32）。
     #: 読めなければ None で、理由は `profile_reason`
     profile_date: str | None = None
-    #: プロファイルで落としたバイト数（フッタを含む）。**1 周期 2 MB 未満**（J2 の完了条件 3）
+    #: active のために 28 日の表で落としたバイト数（フッタを含む）。**1 周期 2 MB 未満**（J2 の完了
+    #: 条件 3）。v5 の森を配る周期だけは、読む枠が増えて 2.0〜2.5 MB
     profile_bytes: int = 0
     #: プロファイルを読むのに掛かった時間。**`features_ms` の内側**に入っている
     profile_load_ms: int = 0
@@ -758,21 +760,16 @@ class Prepared:
 
 
 def _prepare(
-    port: InferPort,
-    system_id: str,
-    chosen: registry.Registered,
-    at: datetime,
-    others: Sequence[str] = (),
+    port: InferPort, system_id: str, chosen: registry.Registered, at: datetime
 ) -> Prepared:
     """成果物を読み、特徴量を作り、その周期に歩く形にする。**歩けない版なら止める。**
 
-    `others` は、同じ周期にほかに歩く版（shadow）の特徴量の版。28 日の表の読む枠を、1 度の
-    読みで両方に足りるようにする。**合成器は、プロファイルを読めなかった周期は全セル B3 の形で
-    配る**（契約 33。止めない）。LightGBM 単体は止まる（単体を active にしないのが決まり）。
+    **合成器は、プロファイルを読めなかった周期は全セル B3 の形で配る**（契約 33。止めない）。
+    LightGBM 単体は止まる（単体を active にしないのが決まり）。
     """
     predictor, model_load_ms = _load(port, chosen)
     started = time.monotonic_ns()
-    families = feature_sets.families_named([predictor.feature_set, *others])
+    families = feature_sets.families_for(predictor.feature_set)
     features = read_features(port, system_id, at, frozenset(port.list_holidays()), families)
     features = with_added(port, features, predictor)
     features_ms = ms_since(started)
@@ -864,8 +861,7 @@ def _produce(
     # **shadow の行は周期の初めに引く。** キャッシュに残す版（active と shadow）がここで決まる
     found = _find_shadow(port)
     _retain_serving(chosen.model_version, found)
-    others = () if found.row is None else (found.row.feature_set,)
-    prepared = _prepare(port, system_id, chosen, at, others)
+    prepared = _prepare(port, system_id, chosen, at)
     cycle = Cycle(system_id, at, base, stale=(at - base).total_seconds() > MAX_STALENESS_S)
     served = _serve(port, prepared.predictor, prepared.rows, cycle)
     # **shadow は、配って予測ログを置いてから**（契約 34）。例外は `shadow` に詰め替わる
