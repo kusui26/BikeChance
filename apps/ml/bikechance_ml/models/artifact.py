@@ -15,8 +15,8 @@
 
 **列の並びは特徴量の版で決まる**（`expected_columns`。v5 は v4 の 69 列の後ろに 14 列。
 開発プランの D-54）。**v5 の森に v5 の列の無い表を渡すと止まる**（`matrix.MissingColumnsError`）
-——配る側が v5 の列を作るのは E5 で、それまでは登録簿が v4 でない森を配らない
-（`models/registry.py` の `_refuse_another_feature_set`）。
+——推論は v5 の森にだけ、列を足した表を渡す（`jobs/serving_columns.py`）。登録簿は、推論が列を
+作れない版の森を配らない（`models/registry.py` の `_refuse_unservable`）。
 """
 
 import gzip

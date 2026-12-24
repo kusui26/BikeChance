@@ -32,13 +32,16 @@
 """
 
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Final
 
 import numpy as np
 
 from bikechance_ml.features import profile
 from bikechance_ml.features.arrays import Bools, Float32, Float64, Int64
+from bikechance_ml.features.constants import HORIZONS_MIN
 from bikechance_ml.features.feature_sets import FLOW_COLUMNS
+from bikechance_ml.features.grid import jst_date, jst_minute_of_day
 
 #: 1 枠の時間（時間）。率（1 時間あたり）に掛けて、1 枠ぶんの件数にする。
 SLOT_HOURS: Final[float] = profile.SLOT_MINUTES / 60
@@ -89,6 +92,26 @@ def flow_columns(short: profile.Lookup, rows: FlowRows) -> dict[str, Float32]:
         "fl_exp_docks": np.maximum(rows.docks - net, 0.0),
     }
     return {name: np.asarray(columns[name], dtype=np.float32) for name in FLOW_COLUMNS}
+
+
+def flow_cells(at: datetime, holidays: frozenset[date]) -> tuple[tuple[str, int], ...]:
+    """基準時刻 `at` の推論で、FL の列が引くセル `(曜日種別, 枠)`（昇順）。
+
+    **いまの枠から、いちばん遠い到着の枠まで**（`flow_columns` が引く範囲と同じ）。水平は最長
+    180 分なので 13 枠で、96 枠目からは翌日の曜日種別になる。`prof_*` が引く到着の枠
+    （`profile.serving_cells`）は、この中に入っている。
+    """
+    day, minute = jst_date(at), jst_minute_of_day(at)
+    kinds = tuple(profile.day_dow_type(day + timedelta(days=ahead), holidays) for ahead in range(2))
+    slots = range(
+        minute // profile.SLOT_MINUTES,
+        (minute + max(HORIZONS_MIN)) // profile.SLOT_MINUTES + 1,
+    )
+    return tuple(
+        sorted(
+            (kinds[slot // profile.SLOTS_PER_DAY], slot % profile.SLOTS_PER_DAY) for slot in slots
+        )
+    )
 
 
 def now_slot(minute_of_day: Int64) -> Int64:

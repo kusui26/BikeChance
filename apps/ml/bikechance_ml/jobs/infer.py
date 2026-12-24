@@ -19,15 +19,21 @@ LightGBM は W4 以降（W3-18）。**予測テーブルを埋め始め、5 分�
 観測は必ず過去で、しかも学習時（HELLO で 205 秒古い）より新しい。**モデルが訓練より
 不利な材料で当てることはない。**
 
-**ポートプロファイルは前日の版を、要る行群だけ Range 要求で読む**（W6 の PR D、J2）。
-00:40 JST の回が前日の版を置くまで（Actions の遅れで 2 時間前後）は 1 つ古い版を読み、
-**読んだ版の日付を必ず記録に残す**（`profile_date`。契約 32）。**読めなくても配信は止めない**——
-B3 は `prof_*` を読まないので、配る確率は変わらない。**`prof_*` を読む版は、読めなかった周期に
-配らない**（W6-05、契約 33）。
+**ポートプロファイルは前日の版を、要る行群だけ Range 要求で読む**（W6 の PR D、J2。読み口は
+`jobs/serving_profiles.py`）。00:40 JST の回が前日の版を置くまで（Actions の遅れで 2 時間前後）は
+1 つ古い版を読み、**読んだ版の日付を必ず記録に残す**（`profile_date`。契約 32）。**読めなくても
+配信は止めない**——B3 は `prof_*` を読まないので、配る確率は変わらない。**`prof_*` を読む版は、
+読めなかった周期に配らない**（W6-05、契約 33）。
+
+**v5 の森を歩く周期だけ、表に v5 の列を足す**（開発プランの D-54。`jobs/serving_columns.py`）。
+28 日の表の読む枠を増やし（7〜8 → 13 枠）、84 日の表も読む。**足すのは、その列を読む版にだけ**
+渡す表で、v4 の森と B3 には今までの表を渡す——v4 の森だけを配る間は、読む範囲も記録も配る値も
+変わらない。列を作れなかった周期は、プロファイルを読めなかった周期と同じに扱う（契約 33）。
 
 **shadow は、active を配って予測ログを置いてから歩く**（W6 の PR E、W6-06、契約 34）。特徴量は
 作り直さず、**同じ表で予測して予測ログにだけ書く**——`station_forecasts` にも `inference_log` の
-列にも書かない。shadow の例外は `detail.shadow` に詰め替え、**active の結果を変えない**。
+列にも書かない。**shadow だけが v5 の森のときは、v5 の列もここで足す**（active を配った後）。
+shadow の例外は `detail.shadow` に詰め替え、**active の結果を変えない**。
 `prof_*` を読む shadow は、プロファイルを読めた周期だけ歩く（契約 33）。shadow を上げ下げする
 のは人である（`promote_model_version()`・`retire_model_version()`。契約 39）。
 
@@ -42,7 +48,7 @@ import resource
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, Protocol
@@ -50,25 +56,27 @@ from typing import Final, Protocol
 import numpy as np
 import pyarrow as pa
 
-from bikechance_ml.features import build, neighbors, profile, static, weather
+from bikechance_ml.features import build, feature_sets, neighbors, static, weather
 from bikechance_ml.features.arrays import Bools, Float64, Int16
 from bikechance_ml.features.constants import (
     GRID_MINUTES,
     HORIZONS_MIN,
     MAX_STALENESS_S,
 )
-from bikechance_ml.features.grid import from_epoch_ms, jst_date, profile_path, to_epoch_ms
+from bikechance_ml.features.grid import from_epoch_ms, jst_date, to_epoch_ms
 from bikechance_ml.features.weather import WeatherRow
 from bikechance_ml.io import range_file
-from bikechance_ml.io.supabase import PARQUET_BUCKET, error_label
-from bikechance_ml.jobs import forecast_log
+from bikechance_ml.io.supabase import error_label
+from bikechance_ml.jobs import forecast_log, serving_columns
 from bikechance_ml.jobs.build_features import (
     SYSTEM_IDS,
     MissingReferenceError,
     read_reference_on,
 )
+from bikechance_ml.jobs.serving_profiles import ProfileRead, read_short
 from bikechance_ml.jobs.snapshot_table import Snapshot, StationRow, station_ids_by_idx
 from bikechance_ml.jobs.snapshot_table import to_table as to_snapshot_table
+from bikechance_ml.jobs.timing import ms_since, timed
 from bikechance_ml.models import registry
 from bikechance_ml.models.predictor import Prediction, Predictor, station_ids_of
 
@@ -82,7 +90,6 @@ PROBABILITY_SCALE: Final[int] = 1000
 UPSERT_BATCH: Final[int] = 4_000
 
 MS_PER_S: Final[int] = 1000
-NS_PER_MS: Final[int] = 1_000_000
 
 #: 基準の観測が無いときの理由（`inference_log` には何も書かない）。遡る幅は
 #: `io/supabase.py` の `BASE_LOOKBACK`（1 日）。
@@ -155,20 +162,6 @@ def read_observations(port: InferPort, system_id: str, windows: Windows) -> pa.T
 
 
 @dataclass(frozen=True)
-class ProfileRead:
-    """推論が読んだポートプロファイル（W6 の PR D）。**読めなければ `edition` は None。**"""
-
-    edition: profile.Edition | None
-    #: **実際に落としたバイト数**（フッタ・読み直し・無い版の確かめ・止まった読みも含む）。
-    #: **1 周期 2 MB 未満**が約束（J2 の完了条件 3）
-    bytes_read: int
-    #: 読むのに掛かった時間（無い版を確かめる往復・読み・形の確かめを含む）
-    load_ms: int
-    #: 読めなかった理由。`missing`（2 日とも無い）か `failed:<例外の種類>`。読めたら None
-    reason: str | None
-
-
-@dataclass(frozen=True)
 class Stages:
     """特徴量づくりの段ごとの所要（W6 の PR G、W6-20）。**`features_ms` の内訳**である。
 
@@ -193,19 +186,23 @@ class Features:
     （`reference_for`）。プロファイルも同じく、朝の穴では 1 つ古い版になる。
     """
 
+    at: datetime
+    holidays: frozenset[date]
     reference_day: date
+    #: いまの版（v4）の表。**v4 の森と B3 は、いつもこれを読む**
     ready: build.Ready
     profile: ProfileRead
     stages: Stages
-
-
-#: プロファイルを何日前までさかのぼって探すか（W6-04、契約 32）。**前日の版は 00:40 JST の回が
-#: 置く**（Actions の遅れで 2 時間前後）ので、それまでの周期は 1 つ古い版を読む。
-PROFILE_FALLBACK_DAYS: Final[int] = 2
+    #: 版で足す列を付けた表（v5 の森を歩く周期だけ。`with_added`）
+    added: serving_columns.Added | None = None
 
 
 def read_features(
-    port: InferPort, system_id: str, at: datetime, holidays: frozenset[date]
+    port: InferPort,
+    system_id: str,
+    at: datetime,
+    holidays: frozenset[date],
+    families: Sequence[str] = (),
 ) -> Features:
     """推論 1 回ぶんの特徴量を作る。**学習と同じ `features/` を通る。**
 
@@ -214,11 +211,14 @@ def read_features(
       2. **自系統の 2 つの窓**（`build.serving_windows`）と、**他系統の直近**（近傍の集計に
          要るのは「いまの状態」だけ。§6.3）
       3. **`at` までに入手できた予報**（`weather.serving_window`。W4 プラン §6.4）
-      4. **前日のポートプロファイルの、要る行群だけ**（W6 の PR D。`read_profile_edition`）
+      4. **前日のポートプロファイルの、要る行群だけ**（W6 の PR D。`serving_profiles.read_short`）
+
+    `families` は、この周期に歩く版が足す列の族（v5 の森がいなければ空）。**28 日の表の読む枠が
+    増えるだけ**で、ここで作る表は変わらない（足すのは `with_added`）。
     """
-    (reference, reused), reference_ms = _timed(lambda: reference_for(port, jst_date(at)))
-    read = read_profile_edition(port, at, holidays)
-    table, observations_ms = _timed(lambda: _observations(port, system_id, at))
+    (reference, reused), reference_ms = timed(lambda: reference_for(port, jst_date(at)))
+    read = read_short(port, at, holidays, families)
+    table, observations_ms = timed(lambda: _observations(port, system_id, at))
     inputs = build.NowInputs(
         at=at,
         system_id=system_id,
@@ -227,16 +227,58 @@ def read_features(
         weather=weather.to_weather(port.list_weather(*weather.serving_window(at))),
         profile=read.edition,
     )
-    ready, build_ms = _timed(lambda: build.build_now(inputs))
+    ready, build_ms = timed(lambda: build.build_now(inputs))
     stages = Stages(reference_ms, "hit" if reused else "miss", observations_ms, build_ms)
-    return Features(reference_day=reference.day, ready=ready, profile=read, stages=stages)
+    return Features(
+        at=at,
+        holidays=holidays,
+        reference_day=reference.day,
+        ready=ready,
+        profile=read,
+        stages=stages,
+    )
 
 
-def _timed[T](work: Callable[[], T]) -> tuple[T, int]:
-    """`work` を呼び、**掛かった時間（ミリ秒）**も返す。"""
-    started = time.monotonic_ns()
-    result = work()
-    return result, _ms_since(started)
+def with_added(port: InferPort, features: Features, predictor: Predictor) -> Features:
+    """その版が読む列を足す（v5 の森だけ）。**足す族の無い版には何もしない。**
+
+    同じ周期にもう足してあれば使い回す（active と shadow が同じ族を読むとき）。
+    """
+    families = feature_sets.families_for(predictor.feature_set)
+    held = () if features.added is None else features.added.families
+    if set(families) <= set(held):
+        return features
+    table, short = features.ready.table, features.profile
+    added = serving_columns.make(port, table, short, families, features.at, features.holidays)
+    return replace(features, added=added)
+
+
+@dataclass(frozen=True)
+class Rows:
+    """ある版に渡す表と、**その表の特徴量の版**（記録に出す）。"""
+
+    table: pa.Table
+    feature_set: str
+
+
+def form_for(predictor: Predictor, features: Features) -> tuple[Predictor, Rows]:
+    """その周期に歩く形と、渡す表。**足した列は、それを読む版にだけ渡す。**
+
+    合成器は、プロファイルを読めなかった周期も、足す列を作れなかった周期も、全セル B3 の形に
+    なる（契約 33）。森だけの版はそのまま返す——呼ぶ側が止める（`lacks_columns`）。
+    """
+    plain = Rows(features.ready.table, features.ready.stats.feature_set)
+    if not feature_sets.families_for(predictor.feature_set):
+        return registry.for_cycle(predictor, features.profile.edition is not None), plain
+    table = None if features.added is None else features.added.table
+    if table is None:
+        return registry.for_cycle(predictor, False), plain
+    return registry.for_cycle(predictor, True), Rows(table, predictor.feature_set)
+
+
+def lacks_columns(predictor: Predictor, rows: Rows) -> bool:
+    """**足す列を読む形なのに、その列が表に無いか。** 全セル B3 の合成器は読まない。"""
+    return registry.reads_added(predictor) and rows.feature_set != predictor.feature_set
 
 
 def _observations(port: InferPort, system_id: str, at: datetime) -> pa.Table:
@@ -250,91 +292,27 @@ def _observations(port: InferPort, system_id: str, at: datetime) -> pa.Table:
     return pa.concat_tables(tables)
 
 
-def read_profile_edition(port: InferPort, at: datetime, holidays: frozenset[date]) -> ProfileRead:
-    """**前日の版を読み、まだ無ければ 1 つ古い版**（最大 2 日前。W6-04、契約 32）。要る行群だけ。
-
-    **どんな失敗でも止めない**（W6-05）。B3 は `prof_*` を読まないので、配る確率は変わらない。
-    `prof_*` を読む版は、呼ぶ側が止める（`_refuse_without_profile`）。**握り潰しにはならない**
-    ——失敗の種類は `profile_reason` に残る（Storage の不調・前の並びの版・壊れた版・知らない失敗）。
-    **下がるのは無いときだけ**——在るのに読めない版を飛ばして古い版を使うと、読むはずの版と
-    記録が食い違う。
-    """
-    started = time.monotonic_ns()
-    counted = _Counted(port)
-    try:
-        cells = profile.serving_cells(at, holidays)
-        edition = _first_edition(counted, _edition_days(at), cells)
-    except Exception as cause:
-        reason: str | None = f"failed:{error_label(cause)}"
-        edition = None
-    else:
-        reason = None if edition is not None else "missing"
-    return ProfileRead(edition, sum(counted.sizes), _ms_since(started), reason)
-
-
-@dataclass
-class _Counted:
-    """Range 要求で**実際に落としたバイト**を数える口（読み直し・無い版の確かめ・失敗も含む）。
-
-    **並行に呼ばれる**（`io/fanout`）。数は足し込まずに `append` で残す——CPython の
-    `list.append` は 1 つの操作なので、並行でも取りこぼさない。
-    """
-
-    source: range_file.FetchesRanges
-    sizes: list[int] = field(default_factory=list)
-
-    def download_range(self, bucket: str, path: str, byte_range: str) -> range_file.Piece | None:
-        piece = self.source.download_range(bucket, path, byte_range)
-        self.sizes.append(0 if piece is None else len(piece.body))
-        return piece
-
-
-def _edition_days(at: datetime) -> list[date]:
-    """読みに行く版の日（新しい順）。**1 つ目は学習と同じ `source_day`**（前日）。"""
-    first = profile.source_day(jst_date(at))
-    return [first - timedelta(days=back) for back in range(PROFILE_FALLBACK_DAYS)]
-
-
-def _first_edition(
-    source: range_file.FetchesRanges, days: Sequence[date], cells: Sequence[tuple[str, int]]
-) -> profile.Edition | None:
-    """在る中でいちばん新しい版。**無い版の確かめは末尾の 1 往復だけ**で済む（本文は無い）。"""
-    reads = (_read_edition(source, day, cells) for day in days)
-    return next((one for one in reads if one is not None), None)
-
-
-def _read_edition(
-    source: range_file.FetchesRanges, day: date, cells: Sequence[tuple[str, int]]
-) -> profile.Edition | None:
-    """1 日ぶんの版の、要る行群だけを読む。**無ければ None。** 読めたら形を確かめる。"""
-    read = range_file.read_row_groups(
-        source,
-        PARQUET_BUCKET,
-        profile_path(day, profile.PROFILE_NAME),
-        lambda metadata: profile.wanted_groups(metadata, cells),
-    )
-    if read is None:
-        return None
-    edition = profile.Edition(day=day, table=read.table)
-    profile.check_edition(edition)
-    return edition
-
-
 class ProfileRequiredError(RuntimeError):
-    """`prof_*` を読む版を、プロファイル無しで配ろうとした。**配らない**（W6-05、契約 29・33）。"""
+    """プロファイルの列を読む版を、その列無しで配ろうとした。**配らない**（W6-05、契約 29・33）。"""
 
 
-def _refuse_without_profile(predictor: Predictor, read: ProfileRead) -> None:
-    """**`prof_*` を読む版は、プロファイルを読めなかった周期に配らない。**
+def _refuse_without_profile(predictor: Predictor, features: Features, rows: Rows) -> None:
+    """**`prof_*`・足す列を読む版は、プロファイルを読めなかった周期に配らない。**
 
     学習では値が在り、配信では NULL のまま配ると、例外を出さずに確率だけがずれる（契約 29）。
     合成器（PR H）は全セルを B3 に落として配り、shadow（PR E）は歩かない——**LightGBM 単体を
     active にしない**のが決まりなので、ここで止まるのはその決まりが破られたときだけである。
     """
-    if read.edition is None and registry.reads_profile(predictor):
+    if features.profile.edition is None and registry.reads_profile(predictor):
         raise ProfileRequiredError(
             f"{predictor.model_version} は prof_* を読むが、この周期はプロファイルが無い"
-            f"（{read.reason}）"
+            f"（{features.profile.reason}）"
+        )
+    if lacks_columns(predictor, rows):
+        reason = None if features.added is None else features.added.reason
+        raise ProfileRequiredError(
+            f"{predictor.model_version} は {predictor.feature_set} の列を読むが、"
+            f"この周期は作れなかった（{reason}）"
         )
 
 
@@ -454,7 +432,7 @@ class ShadowRun:
 
     #: shadow の行の版。**行を引けなかったときは None**
     model_version: str | None
-    #: `ok`・`skipped:no_profile`（契約 33）・`failed:<例外の種類>`
+    #: `ok`・`skipped:no_profile`・`skipped:no_added_columns`（契約 33）・`failed:<例外の種類>`
     status: str
     #: 予測ログを置けたか（`ok`・`failed:<例外の種類>`）。**歩かなかったら空**
     forecast_log: str = ""
@@ -462,9 +440,14 @@ class ShadowRun:
     model_load_ms: int = 0
     #: 予測に掛かった時間。**shadow の費用はほぼここ**（特徴量は active と共有する）
     predict_ms: int = 0
+    #: shadow のためだけに足した列の記録（v5 の森のとき。`serving_columns.Added.as_detail`）。
+    #: **足さなかった・active が足したものを使い回したなら None で、欄を出さない**
+    added: Mapping[str, object] | None = None
 
     def as_detail(self) -> dict[str, object]:
-        return asdict(self)
+        return {name: value for name, value in asdict(self).items() if name != "added"} | (
+            {} if self.added is None else {"added": dict(self.added)}
+        )
 
 
 @dataclass(frozen=True)
@@ -501,7 +484,8 @@ class InferSummary:
     n_without_weather: int = 0
     #: 参照スナップショットに未掲載のポート数。**この数は予測が出ない**（同 §6.3c、§12 の 118）
     n_unreferenced: int = 0
-    #: **いま作っている**特徴量の版（`FEATURE_SET`）。`model_feature_set` とは別物
+    #: **いま作っている**特徴量の版（`FEATURE_SET`。v5 の列を足した表で配った周期は `v5`）。
+    #: `model_feature_set` とは別物
     feature_set: str = ""
     #: 配った版の種類（`baseline` / `lightgbm`）。**何を配ったかが後から読める**
     model_kind: str = ""
@@ -534,6 +518,9 @@ class InferSummary:
     #: 合成器を配った周期の行き先と、森を歩いた行の数（W6 の PR H。`registry.cycle_detail`）。
     #: **合成器でなければ None で、`detail` に欄を出さない**
     composite: Mapping[str, object] | None = None
+    #: active のために足した列の記録（v5 の森。`serving_columns.Added.as_detail`）。**足す列の無い
+    #: 版を配った周期は None で、`detail` に欄を出さない**
+    added: Mapping[str, object] | None = None
     #: 一時的な不調で取り直した読み込み（`段/理由`。W11 の PR S、所見 245）。**無ければ空で、
     #: `detail` に欄を出さない**——取り直しが起きた周期だけ記録から引ける
     supabase_retries: tuple[str, ...] = ()
@@ -747,42 +734,65 @@ def _dry_run(
     そこは `active` の版が 5 分毎に通している経路と**同じ 1 本**である
     （`to_payload` → `batches` → `upsert_forecasts`）。
     """
-    predictor, model_load_ms = _load(port, chosen)
-    features_started = time.monotonic_ns()
-    features = read_features(port, system_id, at, frozenset(port.list_holidays()))
-    features_ms = _ms_since(features_started)
-    # **合成器は、プロファイルを読めなかった周期は全セル B3 の形になる**（契約 33）
-    predictor = registry.for_cycle(predictor, features.profile.edition is not None)
-    # **試し打ちでも止める。** プロファイル無しの `prof_*` で出した確率は、見ても意味が無い
-    _refuse_without_profile(predictor, features.profile)
+    # **試し打ちでも止める。** 列の無い表で出した確率は、見ても意味が無い（`_prepare`）
+    prepared = _prepare(port, system_id, chosen, at)
     base = port.read_base_observed_at(system_id, at)
     stale = base is None or (at - base).total_seconds() > MAX_STALENESS_S
-    forecasts = predict(predictor, system_id, at, features.ready.table, stale)
-    done = Done(started, cpu_started, features_ms, model_load_ms)
+    forecasts = predict(prepared.predictor, system_id, at, prepared.rows.table, stale)
     # **書いていないので 0。** 出せた数は `predicted` に出る。予測ログも書かない（W4-18）
-    summary = _completed(system_id, "dry_run", base, predictor, features, done, 0, "")
+    done = Done(started, cpu_started, 0, "")
+    summary = _completed(system_id, "dry_run", base, prepared, done)
     return replace(summary, n_predicted=len(forecasts), sample=_sample_of(forecasts))
 
 
 @dataclass(frozen=True)
-class Done:
-    """走り切った 1 回の時間の記録（`_completed` に渡す）。"""
+class Prepared:
+    """配る（試す）支度のできた 1 版：**その周期に歩く形・渡す表・材料**と、掛かった時間。"""
 
-    started: datetime
-    cpu_started: int
+    predictor: Predictor
+    rows: Rows
+    features: Features
+    #: 特徴量づくり（この版のために足した列も含む）
     features_ms: int
     model_load_ms: int
 
 
-def _completed(
+def _prepare(
+    port: InferPort,
     system_id: str,
-    status: str,
-    base: datetime | None,
-    predictor: Predictor,
-    features: Features,
-    done: Done,
-    n_rows: int,
-    forecast_log_status: str,
+    chosen: registry.Registered,
+    at: datetime,
+    others: Sequence[str] = (),
+) -> Prepared:
+    """成果物を読み、特徴量を作り、その周期に歩く形にする。**歩けない版なら止める。**
+
+    `others` は、同じ周期にほかに歩く版（shadow）の特徴量の版。28 日の表の読む枠を、1 度の
+    読みで両方に足りるようにする。**合成器は、プロファイルを読めなかった周期は全セル B3 の形で
+    配る**（契約 33。止めない）。LightGBM 単体は止まる（単体を active にしないのが決まり）。
+    """
+    predictor, model_load_ms = _load(port, chosen)
+    started = time.monotonic_ns()
+    families = feature_sets.families_named([predictor.feature_set, *others])
+    features = read_features(port, system_id, at, frozenset(port.list_holidays()), families)
+    features = with_added(port, features, predictor)
+    features_ms = ms_since(started)
+    formed, rows = form_for(predictor, features)
+    _refuse_without_profile(formed, features, rows)
+    return Prepared(formed, rows, features, features_ms, model_load_ms)
+
+
+@dataclass(frozen=True)
+class Done:
+    """走り切った 1 回の終わりの記録（`_completed` に渡す）。"""
+
+    started: datetime
+    cpu_started: int
+    n_rows: int
+    forecast_log: str
+
+
+def _completed(
+    system_id: str, status: str, base: datetime | None, prepared: Prepared, done: Done
 ) -> InferSummary:
     """走り切った 1 回の要約。**`ready.stats` から何を持ち出すかを、ここ 1 か所で決める。**
 
@@ -791,6 +801,7 @@ def _completed(
     入らなかった**——計算されているのに `inference_log` に出ない状態が続いた
     （W4 プラン §8.5.8）。**写す場所を 1 つにして、次に足したものが片方だけに入る道を消す。**
     """
+    predictor, features = prepared.predictor, prepared.features
     stats = features.ready.stats
     return InferSummary(
         system_id=system_id,
@@ -800,10 +811,10 @@ def _completed(
         n_stations=stats.stations,
         n_skipped=sum(stats.excluded.values()),
         n_unknown_ports=predictor.unknown_ports(system_id, features.ready.table),
-        n_rows=n_rows,
+        n_rows=done.n_rows,
         duration_ms=_elapsed_ms(done.started),
         cpu_ms=_cpu_ms(done.cpu_started),
-        features_ms=done.features_ms,
+        features_ms=prepared.features_ms,
         reference_ms=features.stages.reference_ms,
         reference_cache=features.stages.reference_cache,
         observations_ms=features.stages.observations_ms,
@@ -813,17 +824,18 @@ def _completed(
         weather_issues=stats.weather_issues,
         n_without_weather=stats.stations_without_weather,
         n_unreferenced=stats.stations_unreferenced,
-        feature_set=stats.feature_set,
+        feature_set=prepared.rows.feature_set,
         model_kind=predictor.kind,
         model_feature_set=predictor.feature_set,
         profile_date=stats.profile_date,
         profile_bytes=features.profile.bytes_read,
         profile_load_ms=features.profile.load_ms,
         profile_reason=features.profile.reason,
-        model_load_ms=done.model_load_ms,
+        model_load_ms=prepared.model_load_ms,
         rss_mb=_rss_mb(),
-        forecast_log=forecast_log_status,
+        forecast_log=done.forecast_log,
         composite=registry.cycle_detail(predictor, system_id, features.ready.table),
+        added=None if features.added is None else features.added.as_detail(),
     )
 
 
@@ -852,23 +864,14 @@ def _produce(
     # **shadow の行は周期の初めに引く。** キャッシュに残す版（active と shadow）がここで決まる
     found = _find_shadow(port)
     _retain_serving(chosen.model_version, found)
-    predictor, model_load_ms = _load(port, chosen)
-    features_started = time.monotonic_ns()
-    features = read_features(port, system_id, at, frozenset(port.list_holidays()))
-    features_ms = _ms_since(features_started)
-    # **合成器は、プロファイルを読めなかった周期は全セル B3 の形で配る**（契約 33。止めない）。
-    # LightGBM 単体は下で止まる（単体を active にしないのが決まり）
-    predictor = registry.for_cycle(predictor, features.profile.edition is not None)
-    _refuse_without_profile(predictor, features.profile)
+    others = () if found.row is None else (found.row.feature_set,)
+    prepared = _prepare(port, system_id, chosen, at, others)
     cycle = Cycle(system_id, at, base, stale=(at - base).total_seconds() > MAX_STALENESS_S)
-    served = _serve(port, predictor, features, cycle)
+    served = _serve(port, prepared.predictor, prepared.rows, cycle)
     # **shadow は、配って予測ログを置いてから**（契約 34）。例外は `shadow` に詰め替わる
-    shadow = _walk_shadow(port, found, features, cycle, predictor)
-    done = Done(started, cpu_started, features_ms, model_load_ms)
-    summary = _completed(
-        system_id, "ok", base, predictor, features, done, served.written, served.forecast_log
-    )
-    return replace(summary, shadow=shadow)
+    shadow = _walk_shadow(port, found, prepared.features, cycle, prepared.predictor)
+    done = Done(started, cpu_started, served.written, served.forecast_log)
+    return replace(_completed(system_id, "ok", base, prepared, done), shadow=shadow)
 
 
 @dataclass(frozen=True)
@@ -891,26 +894,21 @@ class Served:
     forecast_log: str
 
 
-def _serve(port: InferPort, predictor: Predictor, features: Features, cycle: Cycle) -> Served:
+def _serve(port: InferPort, predictor: Predictor, rows: Rows, cycle: Cycle) -> Served:
     """active を配り、予測ログを置く。**配ってから記録する**（ログを置けなくても配信は済む）。"""
-    forecasts = predict(predictor, cycle.system_id, cycle.at, features.ready.table, cycle.stale)
+    forecasts = predict(predictor, cycle.system_id, cycle.at, rows.table, cycle.stale)
     payload = to_payload(forecasts, cycle.at, cycle.base, predictor.model_version)
     written = sum(port.upsert_forecasts(chunk) for chunk in batches(payload, UPSERT_BATCH))
-    logged = _record_forecasts(
-        port,
-        forecasts,
-        system_id=cycle.system_id,
-        at=cycle.at,
-        base=cycle.base,
-        ready=features.ready,
-        chosen=predictor,
-    )
+    logged = _record_forecasts(port, forecasts, cycle, predictor.model_version, rows.feature_set)
     return Served(written=written, forecast_log=logged)
 
 
 # ── shadow（W6 の PR E、W6-06、契約 31・33・34）───────────────────
 #: プロファイルを読めなかった周期に、`prof_*` を読む shadow を歩かなかった印（契約 33）。
 SHADOW_NO_PROFILE: Final[str] = "skipped:no_profile"
+
+#: 足す列（v5）を作れなかった周期に、その列を読む shadow を歩かなかった印（契約 33）。
+SHADOW_NO_ADDED: Final[str] = "skipped:no_added_columns"
 
 
 class ShadowSameAsActiveError(RuntimeError):
@@ -976,44 +974,43 @@ def _shadow_once(
 
     行の名前は主キーなので active と重ならない。**見るのは成果物が名乗る版**である——
     同じ版を名乗る成果物で歩くと、予測ログの置き場所が active と同じになり、上書きする。
+    **shadow だけが読む列（v5）は、ここで足す**（active を配った後なので、配信を待たせない）。
     """
     loaded, model_load_ms = _load(port, row)
-    predictor = registry.for_cycle(loaded, features.profile.edition is not None)
-    if predictor.model_version == active.model_version:
+    if loaded.model_version == active.model_version:
         raise ShadowSameAsActiveError(f"shadow の成果物が active と同じ版です: {row.model_version}")
-    if features.profile.edition is None and registry.reads_profile(predictor):
-        return ShadowRun(row.model_version, SHADOW_NO_PROFILE, model_load_ms=model_load_ms)
+    held = features.added
+    features = with_added(port, features, loaded)
+    own = None if features.added is None or features.added is held else features.added.as_detail()
+    predictor, rows = form_for(loaded, features)
+    skipped = _shadow_skip(predictor, features, rows)
+    if skipped is not None:
+        return ShadowRun(row.model_version, skipped, model_load_ms=model_load_ms, added=own)
     started = time.monotonic_ns()
-    forecasts = predict(predictor, cycle.system_id, cycle.at, features.ready.table, cycle.stale)
-    predict_ms = _ms_since(started)
-    logged = _record_forecasts(
-        port,
-        forecasts,
-        system_id=cycle.system_id,
-        at=cycle.at,
-        base=cycle.base,
-        ready=features.ready,
-        chosen=predictor,
-    )
-    return ShadowRun(row.model_version, "ok", logged, model_load_ms, predict_ms)
+    forecasts = predict(predictor, cycle.system_id, cycle.at, rows.table, cycle.stale)
+    predict_ms = ms_since(started)
+    logged = _record_forecasts(port, forecasts, cycle, predictor.model_version, rows.feature_set)
+    return ShadowRun(row.model_version, "ok", logged, model_load_ms, predict_ms, own)
+
+
+def _shadow_skip(predictor: Predictor, features: Features, rows: Rows) -> str | None:
+    """shadow を歩かない理由（契約 33）。**歩けるなら None。**"""
+    if features.profile.edition is None and registry.reads_profile(predictor):
+        return SHADOW_NO_PROFILE
+    return SHADOW_NO_ADDED if lacks_columns(predictor, rows) else None
 
 
 def _load(port: InferPort, chosen: registry.Registered) -> tuple[Predictor, int]:
     """成果物を読み、**掛かった時間**も返す（温まっていれば 0 に近い。J2 の完了条件 2）。"""
-    started = time.monotonic_ns()
-    predictor = registry.load(port, chosen)
-    return predictor, _ms_since(started)
+    return timed(lambda: registry.load(port, chosen))
 
 
 def _record_forecasts(
     port: InferPort,
     forecasts: Sequence[Forecast],
-    *,
-    system_id: str,
-    at: datetime,
-    base: datetime,
-    ready: build.Ready,
-    chosen: Predictor,
+    cycle: Cycle,
+    model_version: str,
+    feature_set: str,
 ) -> str:
     """配った確率を `forecast-log/` に残す（D-24、W5 プラン §6.1）。
 
@@ -1024,20 +1021,20 @@ def _record_forecasts(
 
     **覚え書きの `feature_set` は「いま作った特徴量の版」**である（`model_feature_set`
     ではない）。あとから「どの版の特徴量で出した確率か」を辿るための欄で、当てはめた
-    ときの版は `model_version` から引ける（W4-17）。
+    ときの版は `model_version` から引ける（W4-17）。v5 の列を足した表で歩いた版だけが `v5` になる。
     """
     try:
         file = forecast_log.build(
             forecasts,
-            system_id=system_id,
-            base_observed_at=base,
-            generated_at=at,
-            model_version=chosen.model_version,
-            feature_set=ready.stats.feature_set,
+            system_id=cycle.system_id,
+            base_observed_at=cycle.base,
+            generated_at=cycle.at,
+            model_version=model_version,
+            feature_set=feature_set,
         )
         port.upload_forecast_log(file.path, file.body)
     except Exception as cause:
-        _log(f"予測ログを置けませんでした: {system_id} / {error_label(cause)}")
+        _log(f"予測ログを置けませんでした: {cycle.system_id} / {error_label(cause)}")
         return f"failed:{error_label(cause)}"
     return "ok"
 
@@ -1081,11 +1078,6 @@ def _cpu_ms(started_ns: int) -> int:
 
 def _elapsed_ms(started: datetime) -> int:
     return int((datetime.now(UTC) - started).total_seconds() * 1000)
-
-
-def _ms_since(started_ns: int) -> int:
-    """`time.monotonic_ns()` で測り始めてからのミリ秒。"""
-    return int((time.monotonic_ns() - started_ns) // NS_PER_MS)
 
 
 def _rss_mb() -> int:
@@ -1155,6 +1147,9 @@ def to_detail(summary: InferSummary) -> dict[str, object]:
         # **合成器を配った周期だけ**（W6 の PR H）。`route` が `b3_only` ならプロファイルが無く
         # 全セル B3 だった（契約 33）。`forest_rows` は森を歩いた行（費用の材料。§8.11）
         **({"composite": dict(summary.composite)} if summary.composite is not None else {}),
+        # **v5 の森を配った周期だけ**（D-54）。84 日の表の版・下り・読みと、列を作った時間。
+        # `reason` があれば列を作れず、合成器は全セル B3 で配った（契約 33）
+        **({"added": dict(summary.added)} if summary.added is not None else {}),
         # **試し打ちのときだけ載せる。** 通常の推論では 0 と空になる
         **(
             {"predicted": summary.n_predicted, "sample": dict(summary.sample)}

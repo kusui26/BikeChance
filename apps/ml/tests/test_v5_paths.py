@@ -52,10 +52,11 @@ ATTACHED: Final[pa.Table] = golden_rows()
 
 
 # ── 版と列の並び ──────────────────────────────────────────────
-def test_only_v4_can_be_placed_until_serving_makes_v5() -> None:
-    """**置けるのは v4 だけ**（推論が v5 の列を作るのは E5）。測るだけの版は置かない。"""
+def test_v4_and_v5_can_be_placed() -> None:
+    """**置いて配れるのは v4 と v5**（推論が列を作れる版）。測るだけの版は置かない・配らない。"""
     placeable = {name for name, one in feature_sets.FEATURE_SETS.items() if one.placeable}
-    assert placeable == {"v4"}
+    assert placeable == {"v4", "v5"}
+    assert feature_sets.placeable_names() == ("v4", "v5")
 
 
 def test_the_v5_columns_follow_the_v4_columns() -> None:
@@ -251,10 +252,23 @@ def _argv(root: Path, *extra: str) -> list[str]:
 
 
 @pytest.mark.parametrize("placing", [["--upload"], ["--upload", "--register", "--card", "c.md"]])
-def test_v5_is_refused_when_placing(placing: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    """**v5 の森はまだ置かない**（当てはめる前に止める）。"""
-    assert fit.run(_argv(Path("/tmp/x"), "--feature-set", "v5", *placing)) == 2
-    assert "まだ置けません" in capsys.readouterr().err
+@pytest.mark.parametrize("name", ["v5-fl", "v5-lg"])
+def test_a_measuring_set_is_refused_when_placing(
+    name: str, placing: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**測るだけの版の森は置かない**（当てはめる前に止める）。"""
+    assert fit.run(_argv(Path("/tmp/x"), "--feature-set", name, *placing)) == 2
+    assert f"特徴量の版 {name} は置けません" in capsys.readouterr().err
+
+
+def test_v5_can_be_placed_with_its_own_constraints() -> None:
+    """**v5 の森は置く回に進める**（推論が列を作れる）。作りは版の決まり（足した列は制約なし）。"""
+    argv = _argv(Path("/tmp/x"), "--feature-set", "v5", "--upload", "--register", "--card", "c.md")
+    request = fit.request_of(
+        fit._arguments([one for one in argv if one not in ("--local", "/tmp/x")])
+    )
+    assert request.feature_set == V5
+    assert request.tuning.resolved(request.feature_set).added_monotone is False
 
 
 @pytest.mark.parametrize(

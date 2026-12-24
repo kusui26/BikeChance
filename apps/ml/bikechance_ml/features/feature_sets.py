@@ -1,7 +1,7 @@
 """特徴量の版ごとの、**学習サンプルの後ろに足す列**（開発プランの D-54・§6.3）。純粋。
 
 **学習サンプル（`features/`）は v4 のまま**（69 列）。v5 の列は、森が行の上を歩く所で
-付ける（当てはめ・比べる森・合成器の境目。`features/added_columns.py`）。だから版は
+付ける（当てはめ・比べる森・合成器の境目・推論。`features/added_columns.py`）。だから版は
 「v4 の列の後ろに、どの族を足すか」で決まる。
 
   * **FL（流れ）**：28 日のプロファイルから、いまの枠の次から到着の枠までの貸出・返却の
@@ -11,8 +11,9 @@
 **v4 の列は変えない。** 足す列は必ず後ろに付くので、v5 の行列の前の 69 列は v4 の行列と
 同じになる——v4 の森には前の 69 列だけを渡せる（並べて歩く形。計画の §16.4）。
 
-**置けるのは v4 だけ**（E5 で推論が v5 の列を作れるようになるまで）。v5 の族を 1 つずつ
-足した版（`v5-fl`・`v5-lg`）は段 F で測るだけの版で、置かない。
+**置けるのは v4 と v5**——推論が列を作れる版だけ（`placeable`。配る側の照合も同じ欄を見る。
+`models/registry.py`）。v5 の族を 1 つずつ足した版（`v5-fl`・`v5-lg`）は段 F で測るだけの版で、
+置かない。
 
 **足した列の単調制約は版が決める**（`added_monotone`）。v5 は**付けない**——段 F で、外した腕
 （FLG−）が F1・F2 の両方で付けた腕（FLG）より 2 × 雑音以上良かった（計画の §13、開発プランの
@@ -65,7 +66,7 @@ class FeatureSet:
     name: str
     #: 足す族（`FAMILIES` の順）
     families: tuple[str, ...]
-    #: 置く回（`--upload`・`--register`）で使えるか。**測るだけの版は置かない**
+    #: 置く回（`--upload`・`--register`）で使え、配れるか。**測るだけの版は置かない・配らない**
     placeable: bool
     #: 足した列（`fl_exp_*`）に単調制約を付けるか。**FL の族が無ければ `None`**（付ける列が無い）
     added_monotone: bool | None = None
@@ -79,11 +80,11 @@ class FeatureSet:
 #: いまの学習サンプルの版（足す族なし）。
 V4: Final[FeatureSet] = FeatureSet(name=FEATURE_SET, families=(), placeable=True)
 
-#: 知っている版。**置けるのは v4 だけ**（v5 は E5 で推論が列を作れるようになってから）。
+#: 知っている版。**置いて配れるのは v4 と v5**（推論が列を作れる版）。
 FEATURE_SETS: Final[dict[str, FeatureSet]] = {
     V4.name: V4,
     # **足した単調制約は付けない**（段 F の判定。D-54 の追記）
-    "v5": FeatureSet(name="v5", families=("fl", "lg"), placeable=False, added_monotone=False),
+    "v5": FeatureSet(name="v5", families=("fl", "lg"), placeable=True, added_monotone=False),
     # 段 F で族を 1 つずつ測る版（計画の §16.3 の FL・LG の腕）。**置かない**。FL は測ったときのまま
     "v5-fl": FeatureSet(name="v5-fl", families=("fl",), placeable=False, added_monotone=True),
     "v5-lg": FeatureSet(name="v5-lg", families=("lg",), placeable=False),
@@ -120,6 +121,16 @@ def families_of(sets: Iterable[FeatureSet]) -> tuple[str, ...]:
     """いくつかの版の族を合わせる（`FAMILIES` の順）。**比べる森を同じ行列で歩く**ときに使う。"""
     wanted = {family for one in sets for family in one.families}
     return tuple(family for family in FAMILIES if family in wanted)
+
+
+def families_named(names: Iterable[str]) -> tuple[str, ...]:
+    """いくつかの版の**名前**から、足す族を合わせる（知らない版は足さない。`families_for`）。"""
+    return families_of(FEATURE_SETS[name] for name in names if name in FEATURE_SETS)
+
+
+def placeable_names() -> tuple[str, ...]:
+    """置いて配れる版の名前。"""
+    return tuple(name for name, one in FEATURE_SETS.items() if one.placeable)
 
 
 def _known() -> str:
