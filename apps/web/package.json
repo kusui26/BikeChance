@@ -14,7 +14,9 @@
     "@bikechance/gbfs-core": "workspace:*",
     "@bikechance/shared": "workspace:*",
     "@supabase/supabase-js": "^2.115.0",
+    "maplibre-gl": "6.23.1",
     "next": "16.3.4",
+    "pmtiles": "4.5.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "^4.5.4"

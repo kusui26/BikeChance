@@ -1,8 +1,8 @@
 # BikeChance – シェアサイクル予報
 
-**シェアサイクルに、降水確率を。** ポートに着いたとき、自転車を借りられるか、返せるか。その確率を前もって知らせる iPhone アプリです。
+**シェアサイクルに、降水確率を。** ポートに着いたとき、自転車を借りられるか、返せるか。その確率を前もって知らせる iPhone アプリです。ブラウザでも使えます。
 
-[App Store](https://apps.apple.com/jp/app/id6821381371)（無料・登録なし・iOS 26 以上）｜[ホームページ](https://bike-chance.vercel.app)｜[使い方](https://bike-chance.vercel.app/guide)｜[サポート](https://bike-chance.vercel.app/support)
+[App Store](https://apps.apple.com/jp/app/id6821381371)（無料・登録なし・iOS 26 以上）｜[ブラウザで使う](https://bike-chance.vercel.app/map)（[English](https://bike-chance.vercel.app/en/map)）｜[ホームページ](https://bike-chance.vercel.app)｜[使い方](https://bike-chance.vercel.app/guide)｜[サポート](https://bike-chance.vercel.app/support)
 
 <p>
   <img src="apps/web/public/app/map.webp" width="220" alt="地図の画面。ポートが確率の色で並ぶ">
@@ -28,7 +28,7 @@ flowchart LR
   C --> D["5 分ごとに、全ポートの<br>3 時間先までを予測"]
   B --> D
   D --> E["公開 API（/v1）"]
-  E --> F["iPhone アプリ"]
+  E --> F["iPhone アプリ<br>Web アプリ"]
   D -- 毎日 --> G["配った予報を、<br>実際の台数と照らす"]
   B --> G
   G --> C
@@ -43,7 +43,7 @@ flowchart LR
 | 場所 | 中身 |
 |---|---|
 | [`apps/ios`](apps/ios) | iPhone アプリ（SwiftUI）。判断は `BikeChanceCore` に置き、シミュレータなしで試験する |
-| [`apps/web`](apps/web) | 公開 API（`/v1`）、毎分の収集、ホームページ（Next.js） |
+| [`apps/web`](apps/web) | 公開 API（`/v1`）、毎分の収集、Web アプリとホームページ（Next.js、MapLibre） |
 | [`apps/ml`](apps/ml) | 特徴量・学習・推論・評価（Python、LightGBM、FastAPI） |
 | [`packages`](packages) | 共有の型と定数、収集の純粋な関数（TypeScript） |
 | [`supabase`](supabase) | データベースの移行と試験（Postgres） |
@@ -64,7 +64,7 @@ cd apps/ios/BikeChanceCore && swift test # Swift（Xcode 27）
 - OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet（ハローサイクリング） バイクシェア関連情報、[クリエイティブ・コモンズ・ライセンス 表示4.0国際](https://creativecommons.org/licenses/by/4.0/deed.ja)
 - 株式会社ドコモ・バイクシェア / 公共交通オープンデータ協議会、ドコモ・バイクシェア バイクシェア関連情報、[クリエイティブ・コモンズ・ライセンス 表示4.0国際](https://creativecommons.org/licenses/by/4.0/deed.ja)
 
-天気予報は [Weather data by Open-Meteo.com](https://open-meteo.com/)（CC BY 4.0。予測の材料に加工して利用）、祝日は[内閣府「国民の祝日について」](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)、市区町村は[総務省「全国地方公共団体コード」](https://www.soumu.go.jp/denshijiti/code.html)を加工して作成しています。
+天気予報は [Weather data by Open-Meteo.com](https://open-meteo.com/)（CC BY 4.0。予測の材料に加工して利用）、祝日は[内閣府「国民の祝日について」](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html)、市区町村は[総務省「全国地方公共団体コード」](https://www.soumu.go.jp/denshijiti/code.html)を加工して作成しています。Web アプリの地図は、[国土地理院の最適化ベクトルタイル](https://maps.gsi.go.jp/development/ichiran.html)を加工したものと、[OpenFreeMap](https://openfreemap.org/)（© [OpenMapTiles](https://www.openmaptiles.org/)、データは [OpenStreetMap](https://www.openstreetmap.org/copyright)）です。
 
 表示される台数・確率は、公共交通オープンデータセンターで提供されるデータを基に独自に予測したものであり、各事業者が提供・保証するものではありません。
 
@@ -74,4 +74,4 @@ cd apps/ios/BikeChanceCore && swift test # Swift（Xcode 27）
 
 ---
 
-**In English**: BikeChance shows, like a chance of rain, the probability that you can rent or return a shared bike at the moment you arrive at a station. It covers about 22,000 stations of HELLO CYCLING and NOLL (docomo bike share) across Japan, using open data from the Public Transportation Open Data Center. Forecasts for the next 3 hours are renewed every 5 minutes and checked every day against what actually happened. The app is free on the [App Store](https://apps.apple.com/jp/app/id6821381371) (Japanese only).
+**In English**: BikeChance shows, like a chance of rain, the probability that you can rent or return a shared bike at the moment you arrive at a station. It covers about 22,000 stations of HELLO CYCLING and NOLL (docomo bike share) across Japan, using open data from the Public Transportation Open Data Center. Forecasts for the next 3 hours are renewed every 5 minutes and checked every day against what actually happened. Use it in your browser [in English](https://bike-chance.vercel.app/en/map), or get the free iPhone app on the [App Store](https://apps.apple.com/jp/app/id6821381371) (Japanese only).

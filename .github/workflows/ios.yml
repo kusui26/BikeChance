@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "apps/ios/**"
+      # Web アプリと同じ数・同じ言葉を出すための表（D-61）。答えを書き出すのは Swift の側
+      - "fixtures/display/**"
       - ".github/workflows/ios.yml"
 
 concurrency:

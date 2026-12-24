@@ -23,14 +23,16 @@ describe("画面の写し", () => {
     // 大きさが違うと、読み込んだときに画面がずれる
     expect(webpSize(bytes)).toEqual([shot.width, shot.height]);
     expect(bytes.length).toBeLessThan(MAX_IMAGE_BYTES);
-    expect(shot.alt).not.toBe("");
+    // 狭い画面の写しは、広い画面の写しの説明をそのまま使う（`<picture>`）
+    expect(shot.alt === "").toBe(shot === SHOTS.webPhone);
   });
 
   it("使っていない写しを置かない", () => {
     const used = [...FEATURES, ...GUIDE_STEPS].flatMap((item) =>
       item.shot === undefined ? [] : [item.shot.src],
     );
-    const hero = [SHOTS.map.src, SHOTS.port.src];
+    const browser = [SHOTS.web.src, SHOTS.webPhone.src];
+    const hero = [SHOTS.map.src, SHOTS.port.src, ...browser];
     expect(new Set([...used, ...hero])).toEqual(
       new Set(Object.values(SHOTS).map((shot) => shot.src)),
     );

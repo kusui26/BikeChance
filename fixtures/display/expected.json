@@ -1,0 +1,5704 @@
+{
+  "ports": [
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "本番の応答のまま（借りる）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "11:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "12:15",
+            "percent": 99
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "本番の応答のまま（返す）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "返せる可能性 99%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 99
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "地図で到着を選んでいる。点線の印が出る",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:45 到着",
+        "band": "余裕を持って",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 75%",
+        "is_map_arrival": true,
+        "is_reference": false,
+        "percent": 75
+      },
+      "map_mark_index": 4,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "11:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "12:15",
+            "percent": 99
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "地図で到着を選んでいる（返す）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:45 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "返せる可能性 30%",
+        "is_map_arrival": true,
+        "is_reference": false,
+        "percent": 30
+      },
+      "map_mark_index": 4,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "地図の到着と、棒の予測の基が違う",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "上の可能性は 9:09 時点の観測にもとづく予測、棒は 9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:45 到着",
+        "band": "余裕を持って",
+        "basis": "9:09 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 75%",
+        "is_map_arrival": true,
+        "is_reference": false,
+        "percent": 75
+      },
+      "map_mark_index": 4,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "地図で到着を選んだが、そのポートの予測が無い",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "棒を押した",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "10:15 到着",
+        "band": "余裕を持って",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 75%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 75
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "地図で到着を選んだ後に、棒を押した",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "押した棒の時刻がずれたら、いちばん近い棒",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "10:45 到着",
+        "band": "余裕を持って",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 70%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 70
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "同じ近さなら手前の棒",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "過ぎた時刻の棒は出さない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "15 分前の観測（更新が滞っています）",
+      "headline": {
+        "arrival": "9:35 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 85%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 85
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "端末の時計が遅れていても、応答より前の棒は出さない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "0 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "いまは予測できません"
+      },
+      "capacity": "—",
+      "case": "棒が 1 本も残らない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": null,
+      "freshness": "184 分前の観測（更新が滞っています）",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "ほかの時刻の予測は、いまは出せません。"
+      },
+      "capacity": "—",
+      "case": "棒は残らないが、地図の到着は出す",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。",
+      "freshness": "184 分前の観測（更新が滞っています）",
+      "headline": {
+        "arrival": "12:50 到着",
+        "band": "余裕を持って",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 75%",
+        "is_map_arrival": true,
+        "is_reference": false,
+        "percent": 75
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 55
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:25",
+            "percent": 60
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:30",
+            "percent": 60
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:35",
+            "percent": 80
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 10
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:45",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "11:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "12:15",
+            "percent": 99
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "丸めの境目の確率",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 55%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 55
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 55
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:25",
+            "percent": 60
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:30",
+            "percent": 60
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "9:35",
+            "percent": 80
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 10
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:45",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "11:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "12:15",
+            "percent": 99
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "丸めの境目の確率（返す）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "返せる可能性 55%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 55
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "確度が低い",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": true,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "確度が 0",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": true,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "いまは予測できません"
+      },
+      "capacity": "—",
+      "case": "曲線が無い",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": null,
+      "freshness": "1 分前の観測",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "ほかの時刻の予測は、いまは出せません。"
+      },
+      "capacity": "—",
+      "case": "曲線は無いが、地図の到着は出す",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:45 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 90%",
+        "is_map_arrival": true,
+        "is_reference": false,
+        "percent": 90
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "いまは予測できません"
+      },
+      "capacity": "—",
+      "case": "曲線の長さがそろわない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": null,
+      "freshness": "1 分前の観測",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "いまは予測できません"
+      },
+      "capacity": "—",
+      "case": "曲線の時刻が順に並ばない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": null,
+      "freshness": "1 分前の観測",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "更新が滞っているため、いまは予測を出しません"
+      },
+      "capacity": "—",
+      "case": "事業者の更新が止まっている",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": null,
+      "freshness": "11 分前の観測（更新が滞っています）",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "観測が古い（鮮度の境目を 1 秒こえた）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "5 分前の観測（更新が滞っています）",
+      "headline": {
+        "arrival": "9:25 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "観測がまだ新しい（鮮度の境目ちょうど）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "5 分前の観測",
+      "headline": {
+        "arrival": "9:25 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "最新のフィードに居ない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "観測時刻が不明",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "一度も観測されていない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "貸出だけ止まっている",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": "貸出停止中",
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "10:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "11:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "12:15",
+            "percent": 99
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "返却だけ止まっている",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "3"
+        },
+        {
+          "caution": "返却停止中",
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "返せる可能性 99%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 99
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "unavailable",
+        "message": "いまは予測できません"
+      },
+      "capacity": "—",
+      "case": "両方止まっている",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": "貸出停止中",
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": "返却停止中",
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": null,
+      "freshness": "1 分前の観測",
+      "headline": null,
+      "map_mark_index": null,
+      "name": "【一時休止】E4-15.千石4丁目",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:10",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:20",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "1:00",
+            "percent": 95
+          }
+        ]
+      },
+      "capacity": "上限なし",
+      "case": "上限なしのポート（返す）",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "上限なし"
+        }
+      ],
+      "footnote": "22:00 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "22:10 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "22:00 時点の観測にもとづく予測",
+        "headline": "返せる可能性 99%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 99
+      },
+      "map_mark_index": null,
+      "name": "道の駅 愛彩ランド",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "1:00",
+            "percent": 95
+          }
+        ]
+      },
+      "capacity": "上限なし",
+      "case": "上限なしでも、観測が古ければ数を出さない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "22:00 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "26 分前の観測（更新が滞っています）",
+      "headline": {
+        "arrival": "22:45 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "22:00 時点の観測にもとづく予測",
+        "headline": "返せる可能性 99%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 99
+      },
+      "map_mark_index": null,
+      "name": "道の駅 愛彩ランド",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:10",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:15",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:20",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "22:45",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:30",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:00",
+            "percent": 99
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "1:00",
+            "percent": 95
+          }
+        ]
+      },
+      "capacity": "上限なし",
+      "case": "上限なしでも、返却が止まっていれば数を出さない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": "返却停止中",
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        }
+      ],
+      "footnote": "22:00 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "22:10 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "22:00 時点の観測にもとづく予測",
+        "headline": "返せる可能性 99%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 99
+      },
+      "map_mark_index": null,
+      "name": "道の駅 愛彩ランド",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "名前がまだ無い",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "（名称未取得）",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "12",
+      "case": "固定のラック数を持つ事業者",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "HELLO CYCLING"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "0 台なのに借りられそう。予測の後に台数が変わった",
+      "changed_note": "この予測のあとに台数が変わりました。数分で新しい予測に変わります。",
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "0 台なのに借りられそう。台数は変わっていない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 5
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 25
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 15
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 20
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 20
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "台数があるのに 50% 未満。予測の後に台数が変わった",
+      "changed_note": "この予測のあとに台数が変わりました。数分で新しい予測に変わります。",
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "4"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 5%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 5
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "別の手を",
+            "clock": "9:20",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:25",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:30",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:35",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "9:45",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:00",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:15",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "10:45",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "11:15",
+            "percent": 50
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "台数があって 50% ちょうどは、食い違いに数えない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "1"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "別の手を",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 50%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 50
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:20",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:25",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:30",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:35",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "9:45",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:00",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:15",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "10:45",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "11:15",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "12:15",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "食い違っていても、台数が出せないときは言わない",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": "貸出停止中",
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "9:14 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "1 分前の観測",
+      "headline": {
+        "arrival": "9:20 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "9:14 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    },
+    {
+      "bars": {
+        "kind": "available",
+        "points": [
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "23:55",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:00",
+            "percent": 95
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:05",
+            "percent": 90
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:10",
+            "percent": 85
+          },
+          {
+            "band": "ほぼ大丈夫",
+            "clock": "0:20",
+            "percent": 85
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "0:35",
+            "percent": 80
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "0:50",
+            "percent": 75
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "1:20",
+            "percent": 70
+          },
+          {
+            "band": "余裕を持って",
+            "clock": "1:50",
+            "percent": 60
+          },
+          {
+            "band": "別の手を",
+            "clock": "2:50",
+            "percent": 50
+          }
+        ]
+      },
+      "capacity": "—",
+      "case": "日付をまたぐ棒",
+      "changed_note": null,
+      "counts": [
+        {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "5"
+        }
+      ],
+      "footnote": "23:49 時点の観測にもとづく予測です。棒のない時刻は予測していません。",
+      "freshness": "0 分前の観測",
+      "headline": {
+        "arrival": "23:55 到着",
+        "band": "ほぼ大丈夫",
+        "basis": "23:49 時点の観測にもとづく予測",
+        "headline": "借りられる可能性 95%",
+        "is_map_arrival": false,
+        "is_reference": false,
+        "percent": 95
+      },
+      "map_mark_index": null,
+      "name": "C2-37.麻布東町マンション",
+      "system_name": "ドコモ・バイクシェア"
+    }
+  ],
+  "trends": [
+    {
+      "case": "本番の応答のまま（借りる）",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 9
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 9,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "本番の応答のまま（返す）",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 9
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　返せる 75%（余裕を持って）",
+          "kind": "weekday",
+          "past": 9,
+          "percents": [
+            75, 75, 75, 75, 75, 75, 70, 80, 90, 90, 95, 95, 95, 95, 95, 95, 95, 95, 90, 80, 75, 70,
+            65, 60
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 8〜18時台、余裕を持って 0〜7時台・19〜23時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金）0時台　返せる 75%（余裕を持って）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            75, 75, 75, 75, 75, 75, 70, 80, 90, 90, 95, 95, 95, 95, 95, 95, 95, 95, 90, 80, 75, 70,
+            65, 60
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 8〜18時台、余裕を持って 0〜7時台・19〜23時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            80,
+            80,
+            80,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            90,
+            80,
+            80,
+            80
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 8〜20時台、余裕を持って 5〜7時台・21〜23時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　返せる 75%（余裕を持って）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            75, 75, 75, 75, 75, 75, 70, 80, 90, 90, 95, 95, 95, 95, 95, 95, 95, 95, 90, 80, 75, 70,
+            65, 60
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 8〜18時台、余裕を持って 0〜7時台・19〜23時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　返せる 75%（余裕を持って）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            75, 75, 75, 75, 75, 75, 70, 80, 90, 90, 95, 95, 95, 95, 95, 95, 95, 95, 90, 80, 75, 70,
+            65, 60
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 8〜18時台、余裕を持って 0〜7時台・19〜23時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　返せる 75%（余裕を持って）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            75, 75, 75, 75, 75, 75, 70, 80, 90, 90, 95, 95, 95, 95, 95, 95, 95, 95, 90, 80, 75, 70,
+            65, 60
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 8〜18時台、余裕を持って 0〜7時台・19〜23時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（返せる確率）"
+    },
+    {
+      "case": "0 時をまたいだ直後（日本時間の 11 月 13 日 0:05）",
+      "current": {
+        "date": "2026-11-13",
+        "hour": 0
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "11/12",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "今日",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "明日",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "今日の終わり（23:59）",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 23
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 23,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "平日の祝日",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 9
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 9,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金・祝）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金・祝）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金・祝"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "土曜の祝日",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 9
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 9,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土・祝）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土・祝）、データを集めています 0〜23時台",
+          "weekday_text": "土・祝"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "丸めの境目",
+      "current": {
+        "date": "2026-11-12",
+        "hour": 9
+      },
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "今日",
+          "first_cell": "11月12日（木）0時台　借りられる 55%（別の手を）",
+          "kind": "weekday",
+          "past": 9,
+          "percents": [
+            55,
+            60,
+            80,
+            85,
+            60,
+            0,
+            99,
+            99,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 3時台・6〜7時台、余裕を持って 1〜2時台・4時台、別の手を 0時台・5時台、データを集めています 8〜23時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "明日",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 0,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 0,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    },
+    {
+      "case": "その意図の時間が 1 つも無い",
+      "unavailable": "ふだんの傾向は、まだ出せません。"
+    },
+    {
+      "case": "傾向がまだ無い",
+      "unavailable": "ふだんの傾向は、まだ出せません。"
+    },
+    {
+      "case": "応答が古く、今日の行が無い",
+      "current": null,
+      "footnote": "11月11日までの 4 週の観測から作った、曜日と時間ごとの「ふだん」です。いまの台数は見ていないので、予測ではありません。灰色の時間はデータを集めています。",
+      "rows": [
+        {
+          "date": "2026-11-12",
+          "date_text": "11/12",
+          "first_cell": "11月12日（木）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月12日（木）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "木"
+        },
+        {
+          "date": "2026-11-13",
+          "date_text": "11/13",
+          "first_cell": "11月13日（金）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月13日（金）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "金"
+        },
+        {
+          "date": "2026-11-14",
+          "date_text": "11/14",
+          "first_cell": "11月14日（土）0時台　データを集めています",
+          "kind": "saturday",
+          "past": 24,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "summary": "11月14日（土）、データを集めています 0〜23時台",
+          "weekday_text": "土"
+        },
+        {
+          "date": "2026-11-15",
+          "date_text": "11/15",
+          "first_cell": "11月15日（日）0時台　データを集めています",
+          "kind": "sunday_or_holiday",
+          "past": 24,
+          "percents": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            70,
+            70,
+            70,
+            70,
+            65,
+            60,
+            50,
+            50,
+            45,
+            50,
+            55,
+            50,
+            55,
+            60,
+            65,
+            70,
+            70,
+            90,
+            90
+          ],
+          "summary": "11月15日（日）、ほぼ大丈夫 22〜23時台、余裕を持って 5〜10時台・18〜21時台、別の手を 11〜17時台、データを集めています 0〜4時台",
+          "weekday_text": "日"
+        },
+        {
+          "date": "2026-11-16",
+          "date_text": "11/16",
+          "first_cell": "11月16日（月）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月16日（月）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "月"
+        },
+        {
+          "date": "2026-11-17",
+          "date_text": "11/17",
+          "first_cell": "11月17日（火）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月17日（火）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "火"
+        },
+        {
+          "date": "2026-11-18",
+          "date_text": "11/18",
+          "first_cell": "11月18日（水）0時台　借りられる 85%（ほぼ大丈夫）",
+          "kind": "weekday",
+          "past": 24,
+          "percents": [
+            85, 85, 85, 80, 75, 75, 75, 65, 45, 40, 35, 40, 40, 40, 50, 50, 50, 55, 65, 75, 85, 90,
+            90, 90
+          ],
+          "summary": "11月18日（水）、ほぼ大丈夫 0〜2時台・20〜23時台、余裕を持って 3〜7時台・18〜19時台、別の手を 8〜17時台",
+          "weekday_text": "水"
+        }
+      ],
+      "title": "ふだんの傾向（借りられる確率）"
+    }
+  ],
+  "trips": [
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "本番の応答のまま",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "片側の予測が無い",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "message": "両端の確率がそろわないため、行程の見通しは出せません"
+      },
+      "ride": {
+        "label": "自転車 30 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "224 m",
+            "forecast": {
+              "arrival": "16:02 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "E4-11.プライマル千石"
+          },
+          {
+            "distance": "330 m",
+            "forecast": {
+              "arrival": "16:02 到着",
+              "band": "別の手を",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 5%",
+              "is_reference": false,
+              "percent": 5
+            },
+            "name": "E4-14.NTT東日本大塚ビル"
+          }
+        ],
+        "clock": "16:02 到着",
+        "count": {
+          "caution": "返却停止中",
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        },
+        "forecast": {
+          "message": "いまは予測できません"
+        },
+        "freshness": "1 分前の観測",
+        "name": "【一時休止】E4-15.千石4丁目"
+      }
+    },
+    {
+      "basis": "8:24 時点の観測にもとづく予測",
+      "case": "平日の朝。両方うまくいきそう",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "100 m",
+            "forecast": {
+              "arrival": "8:42 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-90.BIZCORE西新橋"
+          },
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "8:42 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "8:42 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          },
+          {
+            "distance": "370 m",
+            "forecast": {
+              "arrival": "8:42 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-98.御成門郵船ビルディング"
+          },
+          {
+            "distance": "397 m",
+            "forecast": {
+              "arrival": "8:42 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-54.ニッセイ虎ノ門ビル"
+          }
+        ],
+        "clock": "8:42 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "3"
+        },
+        "forecast": {
+          "arrival": "8:42 到着",
+          "band": "ほぼ大丈夫",
+          "basis": "8:24 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 99%",
+          "is_reference": false,
+          "percent": 99
+        },
+        "freshness": "2 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "ほぼ大丈夫",
+        "headline": "両方うまくいく可能性 99%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 99,
+        "window": "8:42 出発 → 8:58 到着"
+      },
+      "ride": {
+        "label": "自転車 16 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "358 m",
+            "forecast": {
+              "arrival": "8:58 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "B1-31.久松歩道橋"
+          },
+          {
+            "distance": "62 m",
+            "forecast": {
+              "arrival": "8:58 到着",
+              "band": "別の手を",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "返せる可能性 0%",
+              "is_reference": false,
+              "percent": 0
+            },
+            "name": "B1-12.ファミリーマート堀留町二丁目店"
+          },
+          {
+            "distance": "338 m",
+            "forecast": {
+              "arrival": "8:58 到着",
+              "band": "別の手を",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "返せる可能性 0%",
+              "is_reference": false,
+              "percent": 0
+            },
+            "name": "B1-37.日本橋３"
+          },
+          {
+            "distance": "350 m",
+            "forecast": {
+              "arrival": "8:58 到着",
+              "band": "別の手を",
+              "basis": "8:24 時点の観測にもとづく予測",
+              "headline": "返せる可能性 0%",
+              "is_reference": false,
+              "percent": 0
+            },
+            "name": "B1-08.明治座"
+          }
+        ],
+        "clock": "8:58 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "11"
+        },
+        "forecast": {
+          "arrival": "8:58 到着",
+          "band": "ほぼ大丈夫",
+          "basis": "8:24 時点の観測にもとづく予測",
+          "headline": "返せる可能性 99%",
+          "is_reference": false,
+          "percent": 99
+        },
+        "freshness": "2 分前の観測",
+        "name": "B1-43.リパーク日本橋人形町3丁目第8"
+      }
+    },
+    {
+      "basis": "22:00 時点の観測にもとづく予測",
+      "case": "上限なしのポートへ",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "143 m",
+            "forecast": {
+              "arrival": "22:19 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "【MMS】リパーク横浜松本町１丁目第３"
+          }
+        ],
+        "clock": "22:19 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "22:19 到着",
+          "band": "別の手を",
+          "basis": "22:00 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "4 分前の観測",
+        "name": "Casa Blu 反町"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 5%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 5,
+        "window": "22:19 出発 → 22:22 到着"
+      },
+      "ride": {
+        "label": "自転車 3 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "67 m",
+            "forecast": {
+              "arrival": "22:22 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "151.反町公園"
+          },
+          {
+            "distance": "226 m",
+            "forecast": {
+              "arrival": "22:22 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "サイクルプラザマンスリー東神奈川"
+          },
+          {
+            "distance": "315 m",
+            "forecast": {
+              "arrival": "22:22 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "142.東神奈川駅東口第二駐輪場"
+          },
+          {
+            "distance": "325 m",
+            "forecast": {
+              "arrival": "22:22 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "101.神奈川地区センター"
+          },
+          {
+            "distance": "345 m",
+            "forecast": {
+              "arrival": "22:22 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "22:00 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "mon cheri"
+          }
+        ],
+        "clock": "22:22 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "上限なし"
+        },
+        "forecast": {
+          "arrival": "22:22 到着",
+          "band": "ほぼ大丈夫",
+          "basis": "22:00 時点の観測にもとづく予測",
+          "headline": "返せる可能性 99%",
+          "is_reference": false,
+          "percent": 99
+        },
+        "freshness": "4 分前の観測",
+        "name": "100.神奈川区役所"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "経路から計算した所要（概算ではない）",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": null
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "事業者の更新が止まっている",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "message": "更新が滞っているため、いまは予測を出しません"
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "message": "更新が滞っているため、いまは予測を出しません"
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "message": "更新が滞っているため、いまは予測を出しません"
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        "forecast": {
+          "message": "更新が滞っているため、いまは予測を出しません"
+        },
+        "freshness": "18 分前の観測（更新が滞っています）",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "message": "両端の確率がそろわないため、行程の見通しは出せません"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "message": "更新が滞っているため、いまは予測を出しません"
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "message": "更新が滞っているため、いまは予測を出しません"
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": null,
+          "value": "—"
+        },
+        "forecast": {
+          "message": "更新が滞っているため、いまは予測を出しません"
+        },
+        "freshness": "18 分前の観測（更新が滞っています）",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "確度が低い",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": true,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": true,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "掛け算が無ければ出さない",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "message": "両端の確率がそろわないため、行程の見通しは出せません"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "別の事業者の代わりは出さない",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "丸めの境目",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "ほぼ大丈夫",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 85%",
+          "is_reference": false,
+          "percent": 85
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 55%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 55,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "余裕を持って",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 70%",
+          "is_reference": false,
+          "percent": 70
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:14 時点の観測にもとづく予測",
+      "case": "両端の基の観測が違えば、古いほうを言う",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": null,
+          "title": "借りられる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:14 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    },
+    {
+      "basis": "15:19 時点の観測にもとづく予測",
+      "case": "出発の貸出が止まっている",
+      "from": {
+        "alternatives": [
+          {
+            "distance": "203 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-04.虎ノ門ヒルズ"
+          },
+          {
+            "distance": "302 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-46.新虎通りCORE"
+          },
+          {
+            "distance": "254 m",
+            "forecast": {
+              "arrival": "15:32 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "借りられる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "C1-50.NTT虎ノ門ビル"
+          }
+        ],
+        "clock": "15:32 出発",
+        "count": {
+          "caution": "貸出停止中",
+          "title": "借りられる",
+          "unit": null,
+          "value": "—"
+        },
+        "forecast": {
+          "arrival": "15:32 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "借りられる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "C1-92.エステムプラザ愛宕虎ノ門レジデンス"
+      },
+      "outcome": {
+        "band": "別の手を",
+        "headline": "両方うまくいく可能性 0%",
+        "is_reference": false,
+        "notice": "出発ポートで借りられる確率と、到着ポートで返せる確率を、互いに影響しないものとみなして掛け合わせた値です。同じ天気や時間帯が両方に効くため、実際の成功率はこの値と異なることがあります。",
+        "percent": 0,
+        "window": "15:32 出発 → 15:46 到着"
+      },
+      "ride": {
+        "label": "自転車 14 分",
+        "note": "直線距離からの概算です。実際の経路はこれより長く、到着は遅くなることがあります。"
+      },
+      "to": {
+        "alternatives": [
+          {
+            "distance": "207 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-24.ヴェローナ信濃町ルッソ（３）"
+          },
+          {
+            "distance": "253 m",
+            "forecast": {
+              "arrival": "15:46 到着",
+              "band": "ほぼ大丈夫",
+              "basis": "15:19 時点の観測にもとづく予測",
+              "headline": "返せる可能性 99%",
+              "is_reference": false,
+              "percent": 99
+            },
+            "name": "D1-18.信濃町煉瓦館"
+          }
+        ],
+        "clock": "15:46 到着",
+        "count": {
+          "caution": null,
+          "title": "返せる",
+          "unit": "台",
+          "value": "0"
+        },
+        "forecast": {
+          "arrival": "15:46 到着",
+          "band": "別の手を",
+          "basis": "15:19 時点の観測にもとづく予測",
+          "headline": "返せる可能性 5%",
+          "is_reference": false,
+          "percent": 5
+        },
+        "freshness": "1 分前の観測",
+        "name": "D1-19.信濃町駅前駐車場"
+      }
+    }
+  ]
+}

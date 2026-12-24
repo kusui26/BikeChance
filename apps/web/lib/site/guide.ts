@@ -5,6 +5,7 @@
  * 段階の境と、着く時刻の範囲は共有の定数から組む。
  */
 import { ARRIVAL_MAX_MIN, PROBABILITY_BAND_THRESHOLDS } from "@bikechance/shared";
+import { ARRIVAL_STOPS_MIN, DEFAULT_ARRIVAL_STOP } from "../map/arrival";
 import { OFFICIAL_APP_SINCE } from "./app-store";
 import { SHOTS, type Shot } from "./landing";
 import { horizonText } from "./support";
@@ -79,12 +80,26 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
 ];
 
+/** ブラウザ版の使い方（D-61）。**アプリと違う所だけ**を書く。 */
+export const GUIDE_WEB = {
+  heading: "ブラウザで使うとき",
+  paragraphs: [
+    "iPhone 以外のスマートフォンやパソコンでは、ブラウザで使えます。入れるものはありません。",
+    `開くと、${DEFAULT_ARRIVAL_STOP} 分後に着いたときの確率が、数字で地図に出ます。目盛りで、${ARRIVAL_STOPS_MIN[0]} 分後から ${horizonText(ARRIVAL_MAX_MIN)}後まで選べます。「再生」を押すと、近い時刻から順に出ます。`,
+    "ポートを押した後の見方は、アプリと同じです。行き先は、地図のピンか「この範囲のポート」の一覧から選びます。公式アプリへの行は、NOLL では公式サイトが開きます。",
+    "行程チェックの所要時間は、直線距離からの概算です。経路から計算するアプリとは、確率が少し違うことがあります。",
+    "お気に入り、行き先の検索、通信できないときの控えは、iPhone アプリだけの機能です。",
+  ],
+} as const;
+
 /** 英語の要約。**アプリの画面は日本語だけ**なので、どこを押すかを言葉で示す。 */
 export const GUIDE_ENGLISH = {
   heading: "In English",
   paragraphs: [
-    "BikeChance shows, like a chance of rain, the probability that you can rent or return a shared bike at the moment you arrive at a station. It covers HELLO CYCLING and docomo bike share (NOLL) across Japan. It is free, and no account is needed. The app is in Japanese only.",
+    "BikeChance shows, like a chance of rain, the probability that you can rent or return a shared bike at the moment you arrive at a station. It covers HELLO CYCLING and docomo bike share (NOLL) across Japan. It is free, and no account is needed. The iPhone app is in Japanese only; the web version is available in English and runs in any recent browser.",
   ],
+  /** iPhone アプリの手順（画面が日本語なので、押す字をそのまま示す）。 */
+  app_heading: "Using the iPhone app",
   steps: [
     "Tap the clock at the top left and choose when you will arrive. Green means very likely, yellow means likely, and red means you should have a plan B.",
     "Tap a pin to see the next 3 hours. The switch near the top chooses renting (借りる) or returning (返す).",

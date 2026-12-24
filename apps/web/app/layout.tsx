@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { SITE_URL } from "@/lib/site/site-url";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   // 下の頁（`/privacy`・`/support`）は「プライバシーポリシー | BikeChance」のように出る
   title: { default: "BikeChance", template: "%s | BikeChance" },
   description: "シェアサイクルのポートに着いたとき、借りられる／返せる確率を表示します。",

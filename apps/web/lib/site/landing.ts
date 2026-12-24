@@ -35,11 +35,19 @@ export const SHOTS = {
   hoursCloseUp: { ...CLOSE_UP, src: "/app/feature-hours.webp", alt: "これから 3 時間の確率の棒" },
   tripCloseUp: { ...CLOSE_UP, src: "/app/feature-trip.webp", alt: "行程チェックの答え" },
   official: { width: 560, height: 214, src: "/app/official.webp", alt: "公式アプリへ進む行" },
+  web: {
+    width: 1040,
+    height: 650,
+    src: "/app/web.webp",
+    alt: "ブラウザの画面。着く時刻と、確率の数字が並ぶ地図",
+  },
+  /** 狭い画面で、上の代わりに出す（パソコンの画面を縮めると、字が読めない）。 */
+  webPhone: { width: 680, height: 760, src: "/app/web-phone.webp", alt: "" },
 } as const satisfies Record<string, Shot>;
 
 export const HERO = {
   title: "シェアサイクルに、降水確率を。",
-  lead: "ポートに着いたとき、自転車を借りられるか、返せるか。その確率を前もって知らせる iPhone アプリです。",
+  lead: "ポートに着いたとき、自転車を借りられるか、返せるか。その確率を前もって知らせます。iPhone アプリのほか、ブラウザでもそのまま使えます。",
 } as const;
 
 const furthest = horizonText(ARRIVAL_MAX_MIN);
@@ -61,6 +69,12 @@ export const FEATURES: readonly Feature[] = [
     shot: SHOTS.tripCloseUp,
   },
 ];
+
+/** ブラウザ版の案内（D-61）。**主役は iPhone アプリ**なので、できることの後に置く。 */
+export const WEB_BAND = {
+  heading: "アプリを入れずに、ブラウザでも",
+  text: "同じ予報を、ほかのスマートフォンやパソコンでも見られます。「再生」を押すと、これから先の変わり方が、地図に順に出ます。英語の画面もあります。",
+} as const;
 
 export const FACTS: readonly Fact[] = [
   { value: "約 2 万 2 千", note: joinJa(SYSTEM_NAMES_TEXT, "の、全国のポート") },
