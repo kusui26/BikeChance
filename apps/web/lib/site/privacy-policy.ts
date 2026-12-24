@@ -14,6 +14,12 @@
  *   問い合わせ元は `/v1` の関数なので、**利用者の IP アドレスは載らない**
  * * 現在地の座標・お気に入りの一覧は端末の中だけ（`PrivacyInfo.xcprivacy`）。所要の計算
  *   （`MKDirections`）と目的地の検索（`MKLocalSearchCompleter`）は Apple の地図のサービスに送る
+ *
+ * 2026-12-24 に、ブラウザ版（`/map`。D-61）について確かめたこと：
+ *
+ * * 通信の相手は、このサイトと、地図の配り元（国土地理院・OpenFreeMap）だけ（CSP でも絞っている）
+ * * 現在地の座標は、どの要求にも載らない。`#` の後ろ（開いているポート）も載らない
+ * * Cookie・端末の保存（localStorage など）は使わない。所要はサーバーが概算する
  */
 import { BBOX_QUANTUM_DEG } from "@bikechance/shared";
 import type { TextSection } from "./text";
@@ -27,16 +33,21 @@ export const DATABASE_LOG_RETENTION_DAYS = 7;
 /** 制定の日。**公開する日（W10 の 11/12 の枠）に合わせる。** ずれたらここを直す。 */
 export const PRIVACY_POLICY_ESTABLISHED = "2026年11月12日";
 
-/** 最後に変えた日。**公開する日に合わせる。** 変えたことも 1 行で書く。 */
-export const PRIVACY_POLICY_REVISED = "2026年12月27日";
+/** 変えた日と、変えたこと。**日は公開する日に合わせる。** 新しいものを後ろに足す。 */
+export const PRIVACY_POLICY_REVISIONS = [
+  { date: "2026年12月27日", what: "公式アプリへのリンクについて書き足しました" },
+  { date: "2027年1月5日", what: "ブラウザ版について書き足しました" },
+] as const;
 
 /** 0.01 度 ≒ 1.1 km（緯度方向）。文には「約 1 km」と書く。 */
 const QUANTUM_KM_TEXT = "約 1 km";
 
 const APPLE_PRIVACY_URL = "https://www.apple.com/jp/legal/privacy/";
+const GSI_PRIVACY_URL = "https://www.gsi.go.jp/GSI/puraibasi-porisi.htm";
+const OPENFREEMAP_PRIVACY_URL = "https://openfreemap.org/privacy/";
 
 export const PRIVACY_POLICY_LEAD = [
-  "BikeChance（以下「本アプリ」）は、シェアサイクルのポートに着いたときに自転車を借りられる・返せる確率を表示する iPhone アプリです。",
+  "BikeChance（以下「本アプリ」）は、シェアサイクルのポートに着いたときに自転車を借りられる・返せる確率を表示する iPhone アプリです。ブラウザで使うページ（以下「ブラウザ版」）も、本アプリに含めます。",
   "本アプリがどの情報を使い、どこへ送り、どこにどれだけ残るかを説明します。",
 ] as const;
 
@@ -45,16 +56,19 @@ const ON_DEVICE: TextSection = {
   items: [
     {
       term: "現在地",
-      text: "地図の現在地のボタン（矢印の形。読み上げでは「現在地へ移動」）を押したときにだけ、位置情報の利用の許可を求めます（アプリを使っているあいだだけの許可で、常に使う許可は求めません）。現在地の座標は端末の中で地図を動かすことにだけ使い、本アプリのサーバーには送りません。許可は端末の「設定」からいつでも取り消せます。",
+      text: "地図の現在地のボタン（矢印の形。読み上げでは「現在地へ移動」）を押したときにだけ、位置情報の利用の許可を求めます（アプリを使っているあいだだけの許可で、常に使う許可は求めません）。現在地の座標は端末の中で地図を動かすことにだけ使い、本アプリのサーバーには送りません。許可は端末の「設定」からいつでも取り消せます。ブラウザ版では、同じボタンを押したときにブラウザが許可を求めます。",
     },
     {
-      term: "お気に入り",
+      term: "お気に入り（iPhone アプリだけ）",
       text: "登録したポートの一覧は端末の中に保存します（端末のバックアップに含まれることがあります）。",
     },
     {
-      term: "表示の控え",
+      term: "表示の控え（iPhone アプリだけ）",
       text: "通信できないときのために、直近に取得した表示の内容を端末の中に保存します。",
     },
+  ],
+  notes: [
+    "ブラウザ版は、Cookie を使いません。開いているポート、着く時刻、「借りる」「返す」のどちらかは、ページの URL の # の後ろに入ります（URL を人に送ると、相手も同じ画面を開けます）。# の後ろがそのままサーバーに送られることはありません。ポートと時刻は、表示のために 2. のとおり送ります。",
   ],
 };
 
@@ -66,7 +80,7 @@ const SENT: TextSection = {
   items: [
     {
       term: "地図の範囲",
-      text: `地図に表示している範囲を、緯度・経度 ${BBOX_QUANTUM_DEG} 度（${QUANTUM_KM_TEXT}）の格子に丸めたもの。地図を現在地に合わせているときは、おおよその現在地を含みます。到着の時刻を選んだときは、その時刻も送ります。`,
+      text: `地図に表示している範囲を、緯度・経度 ${BBOX_QUANTUM_DEG} 度（${QUANTUM_KM_TEXT}）の格子に丸めたもの。地図を現在地に合わせているときは、おおよその現在地を含みます。到着の時刻を選んだときは、その時刻も送ります（ブラウザ版は、いつも送ります）。`,
     },
     {
       term: "選んだポート",
@@ -74,11 +88,11 @@ const SENT: TextSection = {
     },
     {
       term: "行程をチェックした内容",
-      text: "出発と到着のポート、出発の時刻、端末で計算した自転車での所要時間。",
+      text: "出発と到着のポート、出発の時刻、端末で計算した自転車での所要時間（ブラウザ版では、所要時間はサーバーが概算するので送りません）。",
     },
     {
       term: "通信に伴う情報",
-      text: "IP アドレス、アプリと OS の種類と版、日時（インターネットの通信で通常送られるもの）。",
+      text: "IP アドレス、アプリ（ブラウザ版ではブラウザ）と OS の種類と版、日時（インターネットの通信で通常送られるもの）。",
     },
   ],
   notes: [
@@ -115,6 +129,9 @@ const PURPOSES: TextSection = {
   items: [
     { text: "ポートの台数・確率・ふだんの傾向・行程の見通しを表示するため" },
     { text: "障害を調べ、大量の要求などの不正な利用を防ぐため" },
+    {
+      text: "ブラウザ版のページが開かれた回数など、利用の規模を数えるため（だれが開いたかは調べません）",
+    },
   ],
   notes: [
     "本アプリは、これらの情報を利用者個人と結び付けません（アカウントや端末の識別子を持たないので、結び付ける手段もありません）。広告やトラッキング、利用者の行動の分析には使いません。",
@@ -132,8 +149,12 @@ const EXTERNAL: TextSection = {
   heading: "6. 外部のサービス",
   items: [
     {
-      term: "地図と検索（Apple）",
+      term: "iPhone アプリの地図と検索（Apple）",
       text: "地図の表示、目的地の検索（入力した文字と地図の範囲）、自転車での所要時間の計算（出発と到着のポートの位置）には、Apple の地図のサービスを使います。これらの情報の扱いは Apple のプライバシーポリシーによります。",
+    },
+    {
+      term: "ブラウザ版の地図（国土地理院・OpenFreeMap）",
+      text: "地図の表示には、国土地理院の地図か OpenFreeMap の地図（英語の画面と、国土地理院の地図が届かないとき）を使います。見ている範囲の地図を、ブラウザが配信元から直接取り寄せるので、その範囲と、IP アドレスなどの通信に伴う情報が配信元に届きます。地図を現在地に合わせているときは、おおよその現在地を含みます。これらの情報の扱いは、それぞれのプライバシーポリシーによります。",
     },
     {
       term: "公式アプリへのリンク",
@@ -148,7 +169,11 @@ const EXTERNAL: TextSection = {
       text: "TestFlight でベータ版を配っているあいだ、テスターが送るフィードバックやクラッシュの情報は、Apple の TestFlight を通じて開発者に届きます。その扱いは Apple の規約とプライバシーポリシーによります。",
     },
   ],
-  links: [{ label: "Apple のプライバシーポリシー", href: APPLE_PRIVACY_URL }],
+  links: [
+    { label: "Apple のプライバシーポリシー", href: APPLE_PRIVACY_URL },
+    { label: "国土地理院のプライバシーポリシー", href: GSI_PRIVACY_URL },
+    { label: "OpenFreeMap のプライバシーポリシー（英語）", href: OPENFREEMAP_PRIVACY_URL },
+  ],
 };
 
 const CONTACTS_RECEIVED: TextSection = {
@@ -163,7 +188,7 @@ const CHANGES: TextSection = {
   paragraphs: [
     "このポリシーを変えるときは、このページで知らせます。",
     `制定：${PRIVACY_POLICY_ESTABLISHED}`,
-    `改定：${PRIVACY_POLICY_REVISED}（公式アプリへのリンクについて書き足しました）`,
+    ...PRIVACY_POLICY_REVISIONS.map(({ date, what }) => `改定：${date}（${what}）`),
   ],
 };
 

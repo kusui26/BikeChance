@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BBOX_QUANTUM_DEG } from "@bikechance/shared";
+import { BASE_MAP_ORIGINS } from "../map/base-map";
 import {
   DATABASE_LOG_RETENTION_DAYS,
   HOSTING_LOG_RETENTION_DAYS,
   PRIVACY_CONTACT_HEADING,
   PRIVACY_POLICY_ESTABLISHED,
   PRIVACY_POLICY_LEAD,
-  PRIVACY_POLICY_REVISED,
+  PRIVACY_POLICY_REVISIONS,
   PRIVACY_POLICY_SECTIONS,
 } from "./privacy-policy";
 
@@ -69,6 +70,27 @@ describe("プライバシーポリシーは、送っているもの・残って�
       expect(link.href.startsWith("https://")).toBe(true);
     }
     expect(allText()).toContain(`制定：${PRIVACY_POLICY_ESTABLISHED}`);
-    expect(allText()).toContain(`改定：${PRIVACY_POLICY_REVISED}`);
+    for (const { date, what } of PRIVACY_POLICY_REVISIONS) {
+      expect(allText()).toContain(`改定：${date}（${what}）`);
+    }
+  });
+
+  it("**ブラウザ版の通信の相手を、ぜんぶ書く**（CSP で許す相手と同じ。D-61）", () => {
+    const providers = {
+      "cyberjapandata.gsi.go.jp": "国土地理院",
+      "tiles.openfreemap.org": "OpenFreeMap",
+    };
+    const hosts = BASE_MAP_ORIGINS.map((origin) => new URL(origin).host);
+    expect(hosts).toEqual(Object.keys(providers));
+    for (const name of Object.values(providers)) {
+      expect(allText()).toContain(name);
+    }
+    expect(allText()).toContain("その範囲と、IP アドレスなどの通信に伴う情報が配信元に届きます");
+  });
+
+  it("ブラウザ版は Cookie を使わず、URL の # の後ろは送らないと書く", () => {
+    expect(allText()).toContain("ブラウザ版は、Cookie を使いません");
+    expect(allText()).toContain("# の後ろがそのままサーバーに送られることはありません");
+    expect(allText()).toContain("ポートと時刻は、表示のために 2. のとおり送ります");
   });
 });

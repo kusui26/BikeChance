@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CONTACT_PENDING_TEXT } from "@/lib/site/contact";
 import type { TextItem, TextLink, TextSection } from "@/lib/site/text";
+import { PageLink } from "./page-link";
 import { SiteLinks } from "./site-links";
+import styles from "./site.module.css";
 import { H2_STYLE, H3_STYLE, LIST_STYLE, MAIN_STYLE, TITLE_STYLE } from "./styles";
 
 type TextPageProps = {
@@ -13,7 +15,7 @@ type TextPageProps = {
 
 /** 文の頁の枠（W10-07）：題・前書き・本文・頁の行き来。 */
 export const TextPage = ({ title, lead, children }: TextPageProps) => (
-  <main style={MAIN_STYLE}>
+  <main className={styles.textPage} style={MAIN_STYLE}>
     <p style={{ margin: 0 }}>
       <Link href="/">BikeChance</Link>
     </p>
@@ -87,16 +89,8 @@ const Links = ({ links }: { readonly links: readonly TextLink[] | undefined }) =
     <ul style={LIST_STYLE}>
       {links.map((link) => (
         <li key={link.href}>
-          <LinkView link={link} />
+          <PageLink href={link.href}>{link.label}</PageLink>
         </li>
       ))}
     </ul>
-  );
-
-/** 頁の中は `Link`、外は素の `a`。 */
-const LinkView = ({ link }: { readonly link: TextLink }) =>
-  link.href.startsWith("/") ? (
-    <Link href={link.href}>{link.label}</Link>
-  ) : (
-    <a href={link.href}>{link.label}</a>
   );

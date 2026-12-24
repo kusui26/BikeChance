@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataCredits } from "@/app/_components/data-credits";
-import { PhoneShot } from "@/app/_components/phone-shot";
+import { BrowserShot, PhoneShot } from "@/app/_components/phone-shot";
 import { SiteHeader } from "@/app/_components/site-header";
 import { SiteLinks } from "@/app/_components/site-links";
 import { StoreLink, StoreNote } from "@/app/_components/store-link";
 import styles from "@/app/_components/site.module.css";
 import { SectionView } from "@/app/_components/text-page";
+import { WebLink } from "@/app/_components/web-link";
 import {
   GUIDE_ENGLISH,
   GUIDE_LEAD,
   GUIDE_STEPS,
+  GUIDE_WEB,
   type Band,
   type GuideStep,
 } from "@/lib/site/guide";
@@ -31,6 +33,7 @@ const GuidePage = () => (
         <StepView key={step.heading} step={step} />
       ))}
     </ol>
+    <Web />
     <div className={styles.closing}>
       {GUIDE_FAQ.map((section) => (
         <SectionView key={section.heading} section={section} level={2} />
@@ -71,6 +74,19 @@ const StepView = ({ step }: { readonly step: GuideStep }) => (
   </li>
 );
 
+const Web = () => (
+  <section className={styles.webBand}>
+    <div>
+      <h2 className={styles.stepHeading}>{GUIDE_WEB.heading}</h2>
+      {GUIDE_WEB.paragraphs.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <WebLink />
+    </div>
+    <BrowserShot />
+  </section>
+);
+
 const Bands = ({ bands }: { readonly bands: readonly Band[] }) => (
   <ul className={styles.bands}>
     {bands.map((band) => (
@@ -88,6 +104,10 @@ const English = () => (
     {GUIDE_ENGLISH.paragraphs.map((line) => (
       <p key={line}>{line}</p>
     ))}
+    <p>
+      <WebLink lang="en" />
+    </p>
+    <h3>{GUIDE_ENGLISH.app_heading}</h3>
     <ol>
       {GUIDE_ENGLISH.steps.map((line) => (
         <li key={line}>{line}</li>

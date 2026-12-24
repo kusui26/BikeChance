@@ -9,12 +9,12 @@
  * 審査でも読まれ、承認の前にも後にも同じ頁が出るので、どちらの時点で読まれても誤りにならない文にする。
  */
 import {
-  FORECAST_STALE_AFTER_S,
   GRID_INTERVAL_MIN,
   HORIZONS_MIN,
   PROBABILITY_DISPLAY_MAX,
   PROBABILITY_DISPLAY_STEP,
   SYSTEMS,
+  staleAfterSeconds,
 } from "@bikechance/shared";
 import type { TextSection } from "./text";
 
@@ -63,12 +63,20 @@ const cadencesText = systems
   .map((system) => joinJa(system.display_name, `が${roughInterval(system.expected_cadence_s)}ごと`))
   .join("、");
 
+/** 「HELLO CYCLING は約 16 分、NOLL（…）は約 5 分」。**事業者ごとに、更新の間隔から決めている。** */
+const staleText = systems
+  .map((system) => {
+    const minutes = Math.round(staleAfterSeconds(system) / SECONDS_PER_MINUTE);
+    return joinJa(system.display_name, `は約 ${minutes} 分`);
+  })
+  .join("、");
+
 const pollText = [...new Set(systems.map((system) => system.poll_interval_s))]
   .map(roughInterval)
   .join("・");
 
 export const SUPPORT_LEAD = [
-  `BikeChance は、シェアサイクル（${SYSTEM_NAMES_TEXT}）のポートに着いたとき、自転車を借りられる・返せる確率を表示する iPhone アプリです。`,
+  `BikeChance は、シェアサイクル（${SYSTEM_NAMES_TEXT}）のポートに着いたとき、自転車を借りられる・返せる確率を表示する iPhone アプリです。ブラウザでも使えます。`,
 ] as const;
 
 const READ_PROBABILITY: TextSection = {
@@ -82,7 +90,7 @@ const READ_PROBABILITY: TextSection = {
 const WHEN_OBSERVED: TextSection = {
   heading: "台数と確率は、いつの時点のものですか",
   paragraphs: [
-    `台数には観測した時刻を、確率には予測を作った時刻を添えています。事業者が公開するデータを${pollText}ごとに取りに行っていますが、${joinJa("データそのものは", cadencesText)}に更新されるため、現地の台数とずれることがあります。`,
+    `台数には観測した時刻を、確率には、もとになった観測の時刻を添えています。事業者が公開するデータを${pollText}ごとに取りに行っていますが、${joinJa("データそのものは", cadencesText)}に更新されるため、現地の台数とずれることがあります。`,
   ],
 };
 
@@ -97,7 +105,7 @@ const REFERENCE_AND_STALE: TextSection = {
   heading: "「参考値」「更新が滞っています」と出るのはなぜですか",
   paragraphs: [
     `事業者のデータの更新が ${REFERENCE_AFTER_S / SECONDS_PER_MINUTE} 分を超えて止まっているあいだに作った予測は、確度が下がるため「参考値」と添えます。`,
-    `データの更新が止まっているときは、台数に「更新が滞っています」と添えます。${FORECAST_STALE_AFTER_S / SECONDS_PER_MINUTE} 分を超えて止まると、予測は出しません。`,
+    `データの更新が止まると、台数の代わりに「更新が滞っています」と出し、予測も出しません（${staleText}止まったとき）。`,
   ],
 };
 
@@ -118,6 +126,15 @@ const COVERAGE: TextSection = {
   ],
 };
 
+const WEB_VERSION: TextSection = {
+  heading: "iPhone 以外でも使えますか",
+  paragraphs: [
+    "スマートフォンやパソコンのブラウザで使えます。ポートの確率と台数は、アプリと同じものです。英語の画面もあります。お気に入り、行き先の検索、通信できないときの控えは、iPhone アプリだけの機能です。",
+    "行程チェックは、アプリと少し違う確率になることがあります。自転車での所要時間を、アプリは経路から計算し、ブラウザ版は直線距離から概算しているためです。",
+  ],
+  links: [{ label: "ブラウザで使う", href: "/map" }],
+};
+
 const RESERVATION: TextSection = {
   heading: "自転車の予約や、借りる・返す手続きはできますか",
   paragraphs: [
@@ -136,7 +153,7 @@ const LOCATION: TextSection = {
 const FEEDBACK: TextSection = {
   heading: "不具合を知らせるには",
   paragraphs: [
-    "下のお問い合わせ先へ、メールでお知らせください。起きた日時と、お使いの iPhone の機種・iOS の版を書いていただけると、調べやすくなります。",
+    "下のお問い合わせ先へ、メールでお知らせください。起きた日時と、お使いの iPhone の機種・iOS の版（ブラウザで使っているときは、ブラウザの名前と版）を書いていただけると、調べやすくなります。",
     "TestFlight のベータ版をお使いの方は、TestFlight のフィードバックの機能（スクリーンショットを撮ったときなど）からも送れます。",
   ],
 };
@@ -151,6 +168,7 @@ export const SUPPORT_FAQ: readonly TextSection[] = [
   REFERENCE_AND_STALE,
   USUAL_TREND,
   COVERAGE,
+  WEB_VERSION,
   RESERVATION,
   LOCATION,
   FEEDBACK,
