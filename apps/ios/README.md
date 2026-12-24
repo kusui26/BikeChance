@@ -150,8 +150,9 @@ xcrun simctl launch booted app.bikechance.BikeChance
    止まる**（ログは `403` の `PLA_NOT_ACCEPTED`、画面の表示は「No signing certificate "iOS Distribution"」）。
    developer.apple.com の Account で同意してから、Distribute をやり直す（2026-11-12）
 6. **グループに足す**：処理が終わると（数分〜数十分）App Store Connect の TestFlight にビルドが出る。
-   **Internal Testing のグループには自動では届かない**（自動配布に印を付けてあるが、2026-10-22 の M5 では
-   入らなかった）——**TestFlight → Internal Testing の自分のグループ → ビルドの「＋」から、今日のビルドを足す**
+   **Internal Testing の自分のグループの「ビルド」に、今日のビルドが「テスト中」で並んでいるかを見る**
+   （2026-12-23 の 1.1 は自動で入った）。並んでいなければ、同じ所の「＋」から足す（2026-10-22 の M5 では
+   自動配布に印を付けてあっても入らなかった）
 7. **入れる**：iPhone の TestFlight アプリで「アップデート」（初めてなら「インストール」）→ 開く。
    TestFlight の版は、ホーム画面の名前の前にオレンジの点が付く
 
