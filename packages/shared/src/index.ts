@@ -7,6 +7,7 @@ export * from "./cells";
 export * from "./constants";
 export * from "./forecast";
 export * from "./freshness";
+export * from "./official-app";
 export * from "./storage-path";
 export * from "./trip";
 export * from "./weather-path";

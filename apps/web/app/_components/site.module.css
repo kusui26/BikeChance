@@ -1,0 +1,252 @@
+/* 最初のページと使い方のページの見た目。色はアプリの強調色（#1d9c73）に合わせ、
+   字を載せる所は、白い字が読める濃さ（#147a59、コントラスト比 5.3）にする。 */
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.25rem 1.25rem 3rem;
+}
+
+.page a:not(.store, .brand) {
+  color: #147a59;
+}
+
+.page p {
+  text-wrap: pretty;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.headerLinks {
+  display: flex;
+  gap: 1.1rem;
+  font-size: 0.95rem;
+}
+
+.hero {
+  display: grid;
+  gap: 2rem;
+  align-items: center;
+  margin: 1.5rem 0 0;
+  padding: 2.25rem 1.5rem;
+  border-radius: 28px;
+  background: linear-gradient(160deg, #e3f5ee 0%, #f4faf7 70%);
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: clamp(1.9rem, 6.4vw, 3.1rem);
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  word-break: auto-phrase;
+}
+
+.heroLead {
+  margin: 1rem 0 0;
+  font-size: 1.1rem;
+}
+
+/* 広い画面では地図とポートの 2 枚、狭い画面ではポートの 1 枚だけを見せる */
+.heroShots {
+  display: grid;
+}
+
+.heroMap {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.store {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border-radius: 999px;
+  background: #147a59;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.store:hover {
+  background: #0f6348;
+}
+
+.note {
+  margin: 0.75rem 0 0;
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #d5dbe0;
+  border-radius: 30px;
+  box-shadow: 0 10px 30px rgb(20 60 45 / 12%);
+}
+
+.phone {
+  max-width: 250px;
+  margin: 0 auto;
+}
+
+.strip {
+  max-width: 420px;
+}
+
+.strip .shot {
+  border-radius: 18px;
+}
+
+.features {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 3rem;
+}
+
+.featureTitle {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.5;
+  word-break: auto-phrase;
+}
+
+.featureText {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.facts {
+  display: grid;
+  gap: 1rem;
+  margin: 3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fact {
+  padding: 1.1rem 1.25rem;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid #e3e7ea;
+}
+
+.factValue {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #147a59;
+}
+
+.text {
+  max-width: 720px;
+}
+
+.intro {
+  max-width: 720px;
+  margin: 2rem 0 2.5rem;
+}
+
+.closing {
+  max-width: 720px;
+  border-top: 1px solid #e3e7ea;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  display: grid;
+  gap: 1.25rem;
+  padding: 2rem 0;
+  border-top: 1px solid #e3e7ea;
+  counter-increment: step;
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+
+.stepTitle::before {
+  content: counter(step) ". ";
+  color: #147a59;
+}
+
+.bands {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.band {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.25rem 0;
+}
+
+.dot {
+  flex: none;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+}
+
+@media (min-width: 760px) {
+  .hero {
+    grid-template-columns: 1.15fr 1fr;
+    padding: 3rem;
+  }
+
+  .heroShots {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+  }
+
+  .heroMap {
+    display: block;
+    margin-top: 3rem;
+  }
+
+  .features,
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.75rem;
+  }
+
+  /* 見出しの行数が違っても、画面の写しの高さをそろえる */
+  .feature {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    gap: 0;
+  }
+
+  .step {
+    grid-template-columns: 1fr 280px;
+    align-items: start;
+  }
+}

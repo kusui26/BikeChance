@@ -6,6 +6,7 @@ import {
   PRIVACY_CONTACT_HEADING,
   PRIVACY_POLICY_ESTABLISHED,
   PRIVACY_POLICY_LEAD,
+  PRIVACY_POLICY_REVISED,
   PRIVACY_POLICY_SECTIONS,
 } from "./privacy-policy";
 
@@ -58,10 +59,16 @@ describe("プライバシーポリシーは、送っているもの・残って�
     );
   });
 
-  it("外へのリンクは https で始まり、制定の日を書く", () => {
+  it("**公式アプリへのリンクの先は、本アプリの扱いではないと書く**（D-60）", () => {
+    expect(allText()).toContain("公式アプリへのリンク：");
+    expect(allText()).toContain("開いた先での情報の扱いは、各事業者と Apple の");
+  });
+
+  it("外へのリンクは https で始まり、制定の日と改定の日を書く", () => {
     for (const link of PRIVACY_POLICY_SECTIONS.flatMap((section) => section.links ?? [])) {
       expect(link.href.startsWith("https://")).toBe(true);
     }
     expect(allText()).toContain(`制定：${PRIVACY_POLICY_ESTABLISHED}`);
+    expect(allText()).toContain(`改定：${PRIVACY_POLICY_REVISED}`);
   });
 });

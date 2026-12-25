@@ -1,41 +1,107 @@
 /**
- * 頁の文が引く**アプリの画面の言葉**が、iOS の文字列に在るか（W10-07）。
+ * ページの文が引く**アプリの画面の言葉**が、iOS の文字列に在るか（W10-07、使い方は D-60）。
  *
- * 頁は「読み上げでは『現在地へ移動』」「『参考値』と添えます」のように画面の言葉をそのまま書く。
- * アプリの言葉だけが変わると、頁は**黙って画面と違うことを案内する**ので、ここで突き合わせる。
- * 「ふだんの傾向」は iOS-5（W9）の文字列で、それが main に入ってから足す。
+ * ページは「読み上げでは『現在地へ移動』」「『参考値』と添えます」のように画面の言葉をそのまま書く。
+ * アプリの言葉だけが変わると、ページは**黙って画面と違うことを案内する**ので、ここで突き合わせる。
  */
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { APP_STORE_URL, MIN_IOS_MAJOR } from "./app-store";
+import { BANDS, GUIDE_ENGLISH, GUIDE_STEPS } from "./guide";
 import { PRIVACY_POLICY_SECTIONS } from "./privacy-policy";
-import { SUPPORT_FAQ } from "./support";
+import { GUIDE_FAQ, SUPPORT_FAQ } from "./support";
+import { iosFile, swiftSources } from "./swift-sources";
+import type { TextSection } from "./text";
 
-const IOS_SOURCE_DIRS = ["../../../ios/BikeChance", "../../../ios/BikeChanceCore/Sources"];
-
-const swiftSources = (): string =>
-  IOS_SOURCE_DIRS.flatMap((dir) => {
-    const root = fileURLToPath(new URL(dir, import.meta.url));
-    return readdirSync(root, { recursive: true, encoding: "utf8" })
-      .filter((path) => path.endsWith(".swift"))
-      .map((path) => readFileSync(join(root, path), "utf8"));
-  }).join("\n");
-
-const pageText = (): string =>
-  [...PRIVACY_POLICY_SECTIONS, ...SUPPORT_FAQ]
+const textOf = (sections: readonly TextSection[]): string =>
+  sections
     .flatMap((section) => [
       ...(section.paragraphs ?? []),
       ...(section.items ?? []).map((item) => `${item.term ?? ""}${item.text}`),
     ])
     .join("\n");
 
-/** 頁が「」で引くアプリの言葉。 */
+const guideText = (): string =>
+  [...GUIDE_STEPS.flatMap((step) => step.paragraphs), textOf(GUIDE_FAQ)].join("\n");
+
+/** サポートとプライバシーポリシーが「」で引くアプリの言葉。 */
 const APP_LABELS = ["現在地へ移動", "行程をチェック", "参考値", "更新が滞っています"] as const;
 
-describe("頁が引くアプリの言葉は、iOS の文字列に在る", () => {
+describe("ページが引くアプリの言葉は、iOS の文字列に在る", () => {
   it.each(APP_LABELS)("「%s」", (label) => {
-    expect(pageText()).toContain(label);
+    expect(textOf([...PRIVACY_POLICY_SECTIONS, ...SUPPORT_FAQ])).toContain(label);
     expect(swiftSources()).toContain(`"${label}"`);
+  });
+});
+
+/** 使い方が「」で引く言葉。ボタンと見出しの、画面に出るとおりの字。 */
+const GUIDE_LABELS = [
+  "いまの空き",
+  "返す",
+  "いま",
+  "ここから行程をチェック",
+  "予約・利用は公式アプリで",
+] as const;
+
+describe("使い方のページは、画面の言葉と決まりのとおりに書く（D-60）", () => {
+  it.each(GUIDE_LABELS)("「%s」", (label) => {
+    expect(guideText()).toContain(`「${label}」`);
+    expect(swiftSources()).toContain(`"${label}"`);
+  });
+
+  it("変数を含む見出し（これから 3 時間・ふだんの傾向）も、アプリの組み立てと同じ", () => {
+    expect(guideText()).toContain("「これから 3 時間」");
+    expect(swiftSources()).toContain('"これから \\(Arrival.maxMinutes / 60) 時間"');
+    expect(guideText()).toContain("「ふだんの傾向」");
+    expect(swiftSources()).toContain('"ふだんの傾向（\\(intent.verb)確率）"');
+  });
+
+  it("段の言葉は、アプリの段の言葉と同じ", () => {
+    const [high, medium, low, none] = BANDS.map((band) => band.meaning);
+    expect(high).toBe("ほぼ大丈夫（85% 以上）");
+    expect(medium).toBe("余裕を持って（60〜84%）");
+    expect(low).toBe("別の手を（60% 未満）");
+    for (const label of ["ほぼ大丈夫", "余裕を持って", "別の手を"]) {
+      expect(iosFile("BikeChanceCore/Sources/BikeChanceCore/Forecast.swift")).toContain(
+        `"${label}"`,
+      );
+    }
+    expect(swiftSources()).toContain(`"${none}"`);
+  });
+
+  it("着く時刻の選べる範囲（15 分後〜3 時間後）は、アプリの選択肢と同じ", () => {
+    const choices = iosFile("BikeChanceCore/Sources/BikeChanceCore/Arrival.swift").match(
+      /static let choices[^\]]*\][^\]]*\]/,
+    )?.[0];
+    const minutes = [...(choices ?? "").matchAll(/minutes: (\d+)/g)].map((hit) => Number(hit[1]));
+    expect([Math.min(...minutes), Math.max(...minutes)]).toEqual([15, 180]);
+    expect(guideText()).toContain("15 分後から 3 時間後まで選べます");
+  });
+
+  it("登録できる数は、アプリの上限と同じ", () => {
+    const limit = iosFile("BikeChanceCore/Sources/BikeChanceCore/Favorites.swift").match(
+      /static let limit = (\d+)/,
+    )?.[1];
+    expect(guideText()).toContain(`${limit} か所まで登録できます`);
+  });
+
+  it("動く iOS の版は、アプリの最小の版と同じ", () => {
+    const targets = [
+      ...iosFile("BikeChance.xcodeproj/project.pbxproj").matchAll(
+        /IPHONEOS_DEPLOYMENT_TARGET = (\d+)/g,
+      ),
+    ].map((hit) => Number(hit[1]));
+    expect(new Set(targets)).toEqual(new Set([MIN_IOS_MAJOR]));
+  });
+
+  it("英語の要約が引くボタンの名前も、画面のとおり", () => {
+    const english = GUIDE_ENGLISH.steps.join("\n");
+    for (const label of ["ここから行程をチェック", "予約・利用は公式アプリで", "借りる", "返す"]) {
+      expect(english).toContain(label);
+      expect(swiftSources()).toContain(`"${label}"`);
+    }
+  });
+
+  it("App Store の住所は、国と番号だけの短い形", () => {
+    expect(APP_STORE_URL).toMatch(/^https:\/\/apps\.apple\.com\/jp\/app\/id\d+$/);
   });
 });

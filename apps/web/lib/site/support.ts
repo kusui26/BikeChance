@@ -9,12 +9,12 @@
  * 審査でも読まれ、承認の前にも後にも同じ頁が出るので、どちらの時点で読まれても誤りにならない文にする。
  */
 import {
-  FORECAST_STALE_AFTER_S,
   GRID_INTERVAL_MIN,
   HORIZONS_MIN,
   PROBABILITY_DISPLAY_MAX,
   PROBABILITY_DISPLAY_STEP,
   SYSTEMS,
+  staleAfterSeconds,
 } from "@bikechance/shared";
 import type { TextSection } from "./text";
 
@@ -63,6 +63,14 @@ const cadencesText = systems
   .map((system) => joinJa(system.display_name, `が${roughInterval(system.expected_cadence_s)}ごと`))
   .join("、");
 
+/** 「HELLO CYCLING は約 16 分、NOLL（…）は約 5 分」。**事業者ごとに、更新の間隔から決めている。** */
+const staleText = systems
+  .map((system) => {
+    const minutes = Math.round(staleAfterSeconds(system) / SECONDS_PER_MINUTE);
+    return joinJa(system.display_name, `は約 ${minutes} 分`);
+  })
+  .join("、");
+
 const pollText = [...new Set(systems.map((system) => system.poll_interval_s))]
   .map(roughInterval)
   .join("・");
@@ -82,7 +90,7 @@ const READ_PROBABILITY: TextSection = {
 const WHEN_OBSERVED: TextSection = {
   heading: "台数と確率は、いつの時点のものですか",
   paragraphs: [
-    `台数には観測した時刻を、確率には予測を作った時刻を添えています。事業者が公開するデータを${pollText}ごとに取りに行っていますが、${joinJa("データそのものは", cadencesText)}に更新されるため、現地の台数とずれることがあります。`,
+    `台数には観測した時刻を、確率には、もとになった観測の時刻を添えています。事業者が公開するデータを${pollText}ごとに取りに行っていますが、${joinJa("データそのものは", cadencesText)}に更新されるため、現地の台数とずれることがあります。`,
   ],
 };
 
@@ -97,14 +105,14 @@ const REFERENCE_AND_STALE: TextSection = {
   heading: "「参考値」「更新が滞っています」と出るのはなぜですか",
   paragraphs: [
     `事業者のデータの更新が ${REFERENCE_AFTER_S / SECONDS_PER_MINUTE} 分を超えて止まっているあいだに作った予測は、確度が下がるため「参考値」と添えます。`,
-    `データの更新が止まっているときは、台数に「更新が滞っています」と添えます。${FORECAST_STALE_AFTER_S / SECONDS_PER_MINUTE} 分を超えて止まると、予測は出しません。`,
+    `データの更新が止まると、台数の代わりに「更新が滞っています」と出し、予測も出しません（${staleText}止まったとき）。`,
   ],
 };
 
 const USUAL_TREND: TextSection = {
   heading: "「ふだんの傾向」とは何ですか",
   paragraphs: [
-    "そのポートの過去 4 週の観測から作った、曜日（平日・土曜・日曜と祝日）と時間ごとの「ふだん」の借りやすさ・返しやすさです。いまの台数を見ていないので、予測ではありません。来週までの予定を立てる目安にしてください。データを集めている時間は灰色で出します。",
+    "そのポートの過去 4 週の観測から作った、曜日（平日・土曜・日曜と祝日）と時間ごとの「ふだん」の借りやすさ・返しやすさです。年末年始とお盆は、日曜・祝日と同じに扱います。いまの台数を見ていないので、予測ではありません。来週までの予定を立てる目安にしてください。データを集めている時間は灰色で出します。",
   ],
 };
 
@@ -140,6 +148,9 @@ const FEEDBACK: TextSection = {
     "TestFlight のベータ版をお使いの方は、TestFlight のフィードバックの機能（スクリーンショットを撮ったときなど）からも送れます。",
   ],
 };
+
+/** 使い方の頁にも出す節（確率の読み方・時点・対応する事業者）。 */
+export const GUIDE_FAQ: readonly TextSection[] = [READ_PROBABILITY, WHEN_OBSERVED, COVERAGE];
 
 export const SUPPORT_FAQ: readonly TextSection[] = [
   READ_PROBABILITY,
