@@ -74,23 +74,24 @@ def test_the_brier_of_each_model_is_measured_in_the_cell() -> None:
     assert bike.model == pytest.approx(0.0784)
 
 
-def test_a_cell_improved_by_ten_percent_or_more_passes() -> None:
-    """**B3 0.09 → 候補 0.0784 は 12.9%**。10% 以上なので LightGBM を配る。"""
+def test_a_cell_improved_by_the_gate_or_more_passes() -> None:
+    """**B3 0.09 → 候補 0.0784 は 12.9%**。2% 以上なので LightGBM を配る。"""
     (cell, _) = _cells(_samples(_rows(2)), _probability(2, b0=0.0, b3=0.7, model=0.72))
     assert cell.improvement == pytest.approx((0.09 - 0.0784) / 0.09)
     assert cell.reason == gates.PASSED
 
 
-def test_a_cell_improved_by_less_than_ten_percent_stays_on_b3() -> None:
-    """**0.09 → 0.0841 は 6.6%**。届かないので B3 のまま。"""
-    (cell, _) = _cells(_samples(_rows(2)), _probability(2, b0=0.0, b3=0.7, model=0.71))
+def test_a_cell_improved_by_less_than_the_gate_stays_on_b3() -> None:
+    """**0.09 → 0.0888 は 1.3%**。届かないので B3 のまま。"""
+    (cell, _) = _cells(_samples(_rows(2)), _probability(2, b0=0.0, b3=0.7, model=0.702))
+    assert cell.improvement == pytest.approx((0.09 - 0.298**2) / 0.09)
     assert cell.reason == gates.BELOW
 
 
-def test_exactly_ten_percent_passes() -> None:
-    """**境目ちょうどは通る**（「10% 以上」。開発プラン §7.1）。"""
-    cell = gates.Scored("hellocycling", "bike", 30, "0", 1, 1.0, b0=1.0, b3=0.1, model=0.09)
-    assert cell.improvement == pytest.approx(0.10)
+def test_exactly_the_gate_passes() -> None:
+    """**境目ちょうどは通る**（「2% 以上」。開発プラン §7.1・D-62）。"""
+    cell = gates.Scored("hellocycling", "bike", 30, "0", 1, 1.0, b0=1.0, b3=0.5, model=0.49)
+    assert cell.improvement == pytest.approx(gates.MIN_IMPROVEMENT)
     assert cell.reason == gates.PASSED
 
 
@@ -187,19 +188,21 @@ def test_the_served_form_uses_the_model_only_in_passing_cells() -> None:
     assert mixed["bike"].tolist() == [0.72, 0.72, 0.7, 0.7]
 
 
-def _one_horizon_two_buckets(*, b0_bucket_1: float) -> tuple[Samples, gates.Probabilities]:
-    """1 つの水平（HELLO・30 分）に、バケツ 0 が 4 行・バケツ 1 が 2 行。
+def _one_horizon_two_buckets(
+    *, b0_bucket_1: float, n_1: int = gates.MIN_MISSES
+) -> tuple[Samples, gates.Probabilities]:
+    """1 つの水平（HELLO・30 分）に、バケツ 0 が 100 行・バケツ 1 が `n_1` 行。
 
     バケツ 0 は候補 0.8（Brier 0.04）、**バケツ 1 は候補 0.65**（Brier 0.1225。B3 の 0.09 より
     悪い）。
     水平でまとめると候補 0.0675 対 B3 0.09 で **25% 改善し、門を越える**。返却（docks 5）は
     バケツ「3-5」の 1 セルだけ。
     """
-    samples = _samples(_rows(4, bikes=0) + _rows(2, bikes=1))
+    samples = _samples(_rows(100, bikes=0) + _rows(n_1, bikes=1))
     one = {
-        gates.PERSISTENCE: np.array([0.0] * 4 + [b0_bucket_1] * 2),
-        gates.REFERENCE: np.full(6, 0.7),
-        MODEL: np.array([0.8] * 4 + [0.65] * 2),
+        gates.PERSISTENCE: np.array([0.0] * 100 + [b0_bucket_1] * n_1),
+        gates.REFERENCE: np.full(100 + n_1, 0.7),
+        MODEL: np.array([0.8] * 100 + [0.65] * n_1),
     }
     return samples, {"bike": one, "dock": one}
 
@@ -207,20 +210,28 @@ def _one_horizon_two_buckets(*, b0_bucket_1: float) -> tuple[Samples, gates.Prob
 def test_the_horizon_unit_sends_a_worse_cell_back_to_b3() -> None:
     """**門を越えた水平でも、候補が B3 より悪いセルの行は B3**（D-33 の例外）。"""
     samples, probability = _one_horizon_two_buckets(b0_bucket_1=0.0)
-    every = np.ones(6, dtype=np.bool_)
+    every = np.ones(150, dtype=np.bool_)
     walks = gates.routed(samples, probability, MODEL, gates.HORIZON_GATE, every)
-    assert walks["bike"].tolist() == [True] * 4 + [False] * 2
-    assert walks["dock"].tolist() == [True] * 6
+    assert walks["bike"].tolist() == [True] * 100 + [False] * 50
+    assert walks["dock"].tolist() == [True] * 150
     mixed = gates.served_probability(probability, MODEL, walks)
-    assert mixed["bike"].tolist() == [0.8] * 4 + [0.7] * 2
+    assert mixed["bike"].tolist() == [0.8] * 100 + [0.7] * 50
+
+
+def test_a_worse_cell_with_too_few_misses_follows_its_horizon() -> None:
+    """**いまの台数だけの判断が外れた行が 50 に届かないセルは、悪くても水平に従う**（D-62）。"""
+    samples, probability = _one_horizon_two_buckets(b0_bucket_1=0.0, n_1=gates.MIN_MISSES - 1)
+    every = np.ones(len(samples), dtype=np.bool_)
+    walks = gates.routed(samples, probability, MODEL, gates.HORIZON_GATE, every)
+    assert bool(walks["bike"].all())
 
 
 def test_an_unjudgeable_worse_cell_follows_its_horizon() -> None:
     """**B0 がほぼ当たっているセル（判定の対象外）は例外にしない**——悪くても水平に従う。"""
     samples, probability = _one_horizon_two_buckets(b0_bucket_1=1.0)
-    every = np.ones(6, dtype=np.bool_)
+    every = np.ones(150, dtype=np.bool_)
     walks = gates.routed(samples, probability, MODEL, gates.HORIZON_GATE, every)
-    assert walks["bike"].tolist() == [True] * 6
+    assert walks["bike"].tolist() == [True] * 150
 
 
 def test_the_judged_candidate_names_its_exceptions() -> None:
@@ -233,7 +244,7 @@ def test_the_judged_candidate_names_its_exceptions() -> None:
     ]
     assert [(one.target, one.bucket) for one in judged.exceptions()] == [("bike", "1")]
     whole = judged.served[gates.HORIZON_GATE]
-    assert whole.forest_share == pytest.approx(10 / 12)  # 2 ターゲット × 6 行のうち 10 行
+    assert whole.forest_share == pytest.approx(250 / 300)  # 2 ターゲット × 150 行のうち 250 行
 
 
 def test_a_failing_horizon_has_no_exceptions() -> None:

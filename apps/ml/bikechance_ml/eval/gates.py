@@ -1,9 +1,9 @@
 """門を当てて「配る形」を測る（W6 の PR F、W6-09・W6-13、契約 35・37。D-33）。
 
 **v1 は LightGBM 単体では配らない。** 水平（system × ターゲット × 水平）ごとに、LightGBM が
-門の相手（本番と同じ作り方の B3。W6-10）を **10% 以上**改善した水平だけ LightGBM を、他は
-B3 を配る（開発プラン §7.1、D-33）。**ただし門を越えた水平の中でも、LightGBM が B3 より悪い
-セル（台数バケツ。判定の対象のもの）は B3**——総合の Brier は自明な行（3 台以上）に支配され、
+門の相手（本番と同じ作り方の B3。W6-10）を **2% 以上**改善した水平だけ LightGBM を、他は
+B3 を配る（開発プラン §7.1、D-33・D-62）。**ただし門を越えた水平の中でも、LightGBM が B3 より
+悪いセル（台数バケツ。判定の対象のもの）は B3**——総合の Brier は自明な行（3 台以上）に支配され、
 残り 0〜2 台で負けても水平では門を越えうるので、§7.1 の「判定はバケツ別」の趣旨を例外で残す。
 この「配る形」の Brier が、v1 の本当の成績である。
 
@@ -17,7 +17,7 @@ B3 を配る（開発プラン §7.1、D-33）。**ただし門を越えた水�
 セルを拾ったぶんだけ甘くなる。だから「**1 日目で選び、残りの日で測る**」も並べる（W6-14）。
 
 **森を歩く行の割合は費用で重み付ける。** 森の費用は行 × 木 × 1 行 1 木の秒で、1 行 1 木の
-秒はドコモのほうが 1.35 倍高い（M4 の文書 §1.3）。水平単位は、10% に届かないが森の方が良い
+秒はドコモのほうが 1.35 倍高い（M4 の文書 §1.3）。水平単位は、門に届かないが森の方が良い
 セルも森で配るので、セル単位より森を歩く行が多い（W9 の 7 日で約 1.38 倍）。
 
 **ここは純粋である。** 読むのは検証の行（`Samples`）と、行ごとの確率だけ。
@@ -34,12 +34,18 @@ from bikechance_ml.eval.dataset import BUCKET_LABELS, TARGETS, Samples, Target, 
 from bikechance_ml.features.arrays import Bools, Float64, Int16, Int64
 from bikechance_ml.features.constants import HORIZONS_MIN
 
-#: 採用基準（開発プラン §7.1、W3-16）。**門の相手の Brier を相対でこれ以上改善**したら通る。
-MIN_IMPROVEMENT: Final[float] = 0.10
+#: 採用基準（開発プラン §7.1、D-62）。**門の相手の Brier を相対でこれ以上改善**したら通る。
+#: 10% だったころは、5〜15 分先の 6 つの水平（+4〜10%）が B3 に回り、急な減りを知らせられなかった。
+#: 14 日のどの日も森が勝っていたので、7 日で測ったときのゆれ（約 0.7%）の 3 倍に下げた。
+MIN_IMPROVEMENT: Final[float] = 0.02
 
 #: 相対改善を判定に使ってよい B0 の Brier の下限（W3-16）。**これ未満のセルは判定の対象外**で、
-#: B3 を配る（Brier がほぼ 0 のところで相対 10% を求めるのは数値ノイズを追うのと同じ）。
+#: B3 を配る（Brier がほぼ 0 のところで相対の改善を求めるのは数値ノイズを追うのと同じ）。
 JUDGEABLE_BRIER: Final[float] = 0.001
+
+#: 例外のセルを決めるのに要る、**いまの台数だけの判断が外れた行の数**（D-62）。これより少ないセルは
+#: 悪いと言い切れないので、水平の判定に従う（10〜20 行のセルは、週ごとに行き先が入れ替わった）。
+MIN_MISSES: Final[int] = 50
 
 #: 門の相手と基準（`harness` の表の名前）。**相手は本番と同じ作り方の B3**（W6-10）。
 REFERENCE: Final[str] = "B3"
@@ -66,7 +72,7 @@ UNIT_LABELS: Final[Mapping[str, str]] = {
     CELL_GATE: "セル単位（W9 まで配っていた形）",
 }
 
-#: 門の理由。**判定の対象外**と**10% に届かない**は、どちらも B3 を配る（契約 35）。
+#: 門の理由。**判定の対象外**と**門に届かない**は、どちらも B3 を配る（契約 35）。
 PASSED: Final[str] = "passed"
 BELOW: Final[str] = "below"
 EXCLUDED: Final[str] = "excluded"
@@ -112,8 +118,13 @@ class Scored:
         return None if self.b3 <= 0.0 else (self.b3 - self.model) / self.b3
 
     @property
+    def can_be_exception(self) -> bool:
+        """例外（B3 に戻すセル）にしてよいか。`n × b0` は、いまの台数だけの判断が外れた行の数。"""
+        return self.b0 >= JUDGEABLE_BRIER and self.n * self.b0 >= MIN_MISSES
+
+    @property
     def reason(self) -> str:
-        """`passed`・`below`（10% に届かない）・`excluded`（判定の対象外）。"""
+        """`passed`・`below`（門に届かない）・`excluded`（判定の対象外）。"""
         if self.b0 < JUDGEABLE_BRIER:
             return EXCLUDED
         gain = self.improvement
@@ -161,11 +172,11 @@ class Judged:
 
 
 def worse_cells(cells: Sequence[Scored]) -> tuple[Scored, ...]:
-    """**判定の対象で、LightGBM の Brier が B3 より大きいセル**（水平単位の門の例外。D-33）。"""
+    """**外れた行が十分にあり、LightGBM の Brier が B3 より大きいセル**（門の例外。D-33・D-62）。"""
     return tuple(
         one
         for one in cells
-        if one.bucket is not None and one.b0 >= JUDGEABLE_BRIER and one.model > one.b3
+        if one.bucket is not None and one.can_be_exception and one.model > one.b3
     )
 
 
