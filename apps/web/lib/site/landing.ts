@@ -31,9 +31,17 @@ export const SHOTS = {
   map: { ...PHONE, src: "/app/map.webp", alt: "地図の画面。ポートが確率の色で並ぶ" },
   port: { ...PHONE, src: "/app/port.webp", alt: "ポートの画面。これから 3 時間の確率が棒で並ぶ" },
   trip: { ...PHONE, src: "/app/trip.webp", alt: "行程チェックの画面。借りる・返すの確率が並ぶ" },
-  mapCloseUp: { ...CLOSE_UP, src: "/app/feature-map.webp", alt: "着く時刻を選んだ地図" },
+  mapCloseUp: {
+    ...CLOSE_UP,
+    src: "/app/feature-map.webp",
+    alt: "同じ場所の地図を、着く時刻を変えて並べたもの。遅く着くほど、赤いポートが増える",
+  },
   hoursCloseUp: { ...CLOSE_UP, src: "/app/feature-hours.webp", alt: "これから 3 時間の確率の棒" },
-  tripCloseUp: { ...CLOSE_UP, src: "/app/feature-trip.webp", alt: "行程チェックの答え" },
+  tripCloseUp: {
+    ...CLOSE_UP,
+    src: "/app/feature-trip.webp",
+    alt: "行程チェックの答え。到着で返せる確率と、近くの代わりのポート",
+  },
   official: { width: 560, height: 214, src: "/app/official.webp", alt: "公式アプリへ進む行" },
 } as const satisfies Record<string, Shot>;
 
