@@ -16,9 +16,12 @@ concurrency:
 jobs:
   core:
     name: swift test / swift-format
-    # macOS 26 が GA。iOS 26 の SDK が要る（最小 iOS バージョンが 26。開発プラン §9.1）
-    runs-on: macos-26
+    # **アーカイブに使う Mac の Xcode と同じ版で確かめる**（D-59）。2026-12-23 に Mac だけが 26.6 → 27.3 に
+    # 上がり、26.6 の CI を通ったコードがアーカイブで止まった。最小の iOS は 26 のまま
+    runs-on: xcode-27
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
 
@@ -49,7 +52,7 @@ jobs:
           # 落ちても `| tail` の終了コード 0 で通ってしまう
           set -o pipefail
           xcodebuild -project BikeChance.xcodeproj -scheme BikeChance \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination 'generic/platform=iOS Simulator' \
             -configuration Debug build \
             CODE_SIGNING_ALLOWED=NO | tail -20
 
@@ -59,7 +62,7 @@ jobs:
         working-directory: apps/ios
         run: |
           app="$(xcodebuild -project BikeChance.xcodeproj -scheme BikeChance \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
             -showBuildSettings 2>/dev/null \
             | awk -F' = ' '$1 ~ /^ +BUILT_PRODUCTS_DIR$/ {d=$2} $1 ~ /^ +FULL_PRODUCT_NAME$/ {n=$2} END {print d "/" n}')"
           manifest="$app/PrivacyInfo.xcprivacy"

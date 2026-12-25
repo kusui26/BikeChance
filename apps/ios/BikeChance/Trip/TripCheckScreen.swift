@@ -17,7 +17,9 @@ struct TripCheckScreen: View {
 
     @State private var model: TripModel
     @State private var destination: StationCurrent?
-    @State private var showsPicker = false
+    /// 行き先を選ぶ画面を出しているか。**行き先が無ければ、開いたときから出す**（D-58。
+    /// 行き先が決まらないと、この画面では何もできない）。閉じれば、この画面に戻る。
+    @State private var showsPicker: Bool
     @State private var now = Date()
 
     /// - Parameter destination: 到着ポートが**もう分かっている**ときに渡す
@@ -26,6 +28,7 @@ struct TripCheckScreen: View {
         self.origin = origin
         self.client = client
         _destination = State(initialValue: destination)
+        _showsPicker = State(initialValue: destination == nil)
         _model = State(
             initialValue: TripModel(client: client, estimator: MapKitRideEstimator()))
     }
@@ -63,10 +66,40 @@ struct TripCheckScreen: View {
     private var routeSection: some View {
         Section("経路") {
             LabeledContent("出発") { Text(origin.name ?? "（名称未取得）") }
-            LabeledContent("到着") {
-                Button(destination?.name ?? "選ぶ") { showsPicker = true }
+            if let destination {
+                LabeledContent("到着") {
+                    Button(destination.name ?? "（名称未取得）") { showsPicker = true }
+                }
+            } else {
+                Button {
+                    showsPicker = true
+                } label: {
+                    destinationPrompt
+                }
+                .buttonStyle(.plain)
             }
         }
+    }
+
+    /// 行き先がまだ無いとき。**欄の全体をボタンにする**（小さな「選ぶ」だけでは、押す所が分からない）。
+    private var destinationPrompt: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(9)
+                .background(.tint, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("行き先を選ぶ").font(.headline)
+                Text("検索するか、地図のポートを押します")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     /// 出発時刻。**「いま」は無い**——`/v1/trip-check` は 5 分以上先しか受けない。

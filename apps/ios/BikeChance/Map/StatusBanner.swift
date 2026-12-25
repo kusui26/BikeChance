@@ -43,6 +43,17 @@ struct StatusBanner: View {
     }
 
     private func banner(icon: String, text: String, tone: Color) -> some View {
+        MapBanner(icon: icon, text: text, tone: tone)
+    }
+}
+
+/// 地図の上に重ねる 1 行（地図の画面と、行き先を選ぶ画面で同じ見た目）。
+struct MapBanner: View {
+    let icon: String
+    let text: String
+    let tone: Color
+
+    var body: some View {
         Label(text, systemImage: icon)
             .font(.footnote)
             .foregroundStyle(tone)

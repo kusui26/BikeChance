@@ -153,4 +153,46 @@ struct BboxTests {
         #expect(tokyo.contains(latitude: 35.67, longitude: 139.76))
         #expect(!tokyo.contains(latitude: 35.66, longitude: 139.77))
     }
+
+    // MARK: - 選んだピンが隠れないように地図を寄せる（D-58）
+
+    /// 東京駅まわりの地図（1 辺 0.02 度）で、真ん中からの割合（−0.5〜0.5）の所にある点。
+    func point(north: Double, east: Double) -> Coordinate {
+        Coordinate(
+            latitude: tokyo.center.latitude + tokyo.latSpan * north,
+            longitude: tokyo.center.longitude + tokyo.lonSpan * east)
+    }
+
+    @Test("**端から離れているピンでは、地図を動かさない**（上は 2 割、ほかは 5 分空ける）")
+    func staysWhenThePinIsClear() {
+        #expect(tokyo.centerToReveal(point(north: 0, east: 0)) == nil)
+        #expect(tokyo.centerToReveal(point(north: 0.29, east: 0.44)) == nil)
+        #expect(tokyo.centerToReveal(point(north: -0.44, east: -0.44)) == nil)
+    }
+
+    @Test(
+        "**欄の陰のピンは、隠れなくなる所までだけ動かす**（縮尺は変えない）",
+        arguments: [(0.45, 0.0), (0.0, 0.5), (-0.5, 0.0), (0.4, -0.48), (0.7, 0.9)])
+    func movesJustEnough(north: Double, east: Double) throws {
+        let pin = point(north: north, east: east)
+        let center = try #require(tokyo.centerToReveal(pin))
+        let moved = Bbox(
+            west: center.longitude - tokyo.lonSpan / 2, south: center.latitude - tokyo.latSpan / 2,
+            east: center.longitude + tokyo.lonSpan / 2, north: center.latitude + tokyo.latSpan / 2)
+        // 動かした後は、もう動かす必要が無い（端数のぶんだけ内側に寄せて見る）
+        let inward = Coordinate(
+            latitude: pin.latitude + (moved.center.latitude - pin.latitude) * 1e-6,
+            longitude: pin.longitude + (moved.center.longitude - pin.longitude) * 1e-6)
+        #expect(moved.centerToReveal(inward) == nil)
+        // 要らない向きには動かさない
+        if (-0.45...0.3).contains(north) { #expect(center.latitude == tokyo.center.latitude) }
+        if (-0.45...0.45).contains(east) { #expect(center.longitude == tokyo.center.longitude) }
+    }
+
+    @Test("上の端のピンは、2 割下がった所に来る")
+    func leavesRoomForTheBalloon() throws {
+        let center = try #require(tokyo.centerToReveal(point(north: 0.5, east: 0)))
+        let fromTop = center.latitude + tokyo.latSpan / 2 - tokyo.north
+        #expect(abs(fromTop / tokyo.latSpan - 0.2) < 1e-9)
+    }
 }

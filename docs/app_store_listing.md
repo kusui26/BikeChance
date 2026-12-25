@@ -1,11 +1,11 @@
-# App Store の掲載情報（1.0）— 下書き
+# App Store の掲載情報（いまの版：1.1）
 
 ## 0. この文書について
 
-- **目的**：App Store Connect の **1.0 の版**に入れる文と設定の下書き（W11 プランの W11-07。開発プラン §9.5）。**利用者が直して App Store Connect に入れる**。入れた後は、入れた文をこの文書に写して正にする
+- **目的**：App Store Connect の版に入れる文と設定（W11 プランの W11-07。開発プラン §9.5）。**いまは 1.1 の分**（1.0 は 12/7、1.1 は 12/24 に公開済み。§4 の文は 1.1 に直し、1.0 のときの記録は残した）。**利用者が直して App Store Connect に入れる**。入れた後は、入れた文をこの文書に写して正にする
 - **正の所在**：クレジット・免責・通知文の文言の正は `packages/shared/src/attribution.ts`（アプリ・Web・`/v1` と同じ文。下の説明文の「データについて」はそこから写した）。数字（水平・刻み・鮮度の切り・取得の間隔）の正は `packages/shared/src/constants.ts` と `/support`（`apps/web/lib/site/support.ts`）。**食い違ったらコードが正で、この文書を直す**
 - **欄の上限**（2026-11-14 に Apple の App Store Connect ヘルプで確かめた）：名前 2〜30 字、サブタイトル 30 字、プロモーションテキスト 170 字（審査なしでいつでも直せる）、説明 4,000 字、**キーワード 100 バイト**（日本語は 1 字 3 バイト。**1 語 3 字以上**。自分の名前と会社名は検索に既に効くので入れない。**ほかのアプリや会社の名前は入れられない**）。下の数は `len()` と UTF-8 のバイト数で数えた
-- **変更履歴**：**v0.7（2026-12-07）審査に合格・公開した**（12/6 に合格、12/7 23:48 に利用者が公開。§6）。**v0.6（2026-12-05）再提出した**（利用者）：§4.5 の英文のメモの 3 を画面の表示に合わせて直した（「したいこと」「到着」「お気に入り」「現在地へ移動」は読み上げ用の名前で、画面には出ない）。収録は起動から撮り直し、返信に添付した。§6。**v0.5（2026-11-30）審査から 2.1（情報が要る）が来た**（11/29 に利用者が受け取った。新しいアプリの申請に、実機の画面収録と 6 項目を求めるもの。不具合の指摘ではない）：§4.5 に英文のメモ（3,770 バイト）と収録の段取り、§6。再提出は利用者（11/30 の時点でまだ）。**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
+- **変更履歴**：**v0.9（2026-12-24）1.1 を公開した**（12/23 の夜に審査に出し、12/24 の朝に合格、12/24 12:13 ごろに公開。どれも利用者。審査の 12/28 と公開の 1/5〜1/8 の予定を前倒しした。開発プランの D-58）：地図の上の段の直し（#275）に合わせて、§4.5 のメモと §4.7 の文を 1 か所ずつ足し、§4.6 の 1 枚目を撮り直した。§5.1 に大型の枠の開き方、§6。**v0.8（2026-12-22）1.1 の文を用意した**（開発プランの D-58。画面を直した所に合わせた）：§4.2 の説明の 2 つの項、§4.5 の審査のメモ、§4.6 のスクリーンショット、§4.7 の新機能の文、§5.1 の出し方。**v0.7（2026-12-07）審査に合格・公開した**（12/6 に合格、12/7 23:48 に利用者が公開。§6）。**v0.6（2026-12-05）再提出した**（利用者）：§4.5 の英文のメモの 3 を画面の表示に合わせて直した（「したいこと」「到着」「お気に入り」「現在地へ移動」は読み上げ用の名前で、画面には出ない）。収録は起動から撮り直し、返信に添付した。§6。**v0.5（2026-11-30）審査から 2.1（情報が要る）が来た**（11/29 に利用者が受け取った。新しいアプリの申請に、実機の画面収録と 6 項目を求めるもの。不具合の指摘ではない）：§4.5 に英文のメモ（3,770 バイト）と収録の段取り、§6。再提出は利用者（11/30 の時点でまだ）。**v0.4（2026-11-27）審査に出した**（利用者。§4.6 を App Store Connect の新しい枠に合わせた：中型ディスプレイが必須・アルファ不可、「ヘッダと検索結果」は空。§4.4 に著作権の表記の確かめ方。§5・§6）。**v0.3（2026-11-26）スクリーンショットを推奨の 5 枚に決めた**（利用者、11/25。§4.6 にファイル名と入れる順、§6 に決めたこと）。**v0.2（2026-11-21）著作権の名義を本名に決めた**（利用者。名前はこの文書に書かない）。§4.6・§5 を W12 プラン（`docs/261120_week12_app_store_submission.md`）に合わせた（1.0 の PR は #213 で済み、`/support` は PR U、スクリーンショットは 11/24、審査に出すのは 11/26）。**v0.1（2026-11-14）下書き**。名前（説明つき）と版のリリース（承認の後に手動）を利用者が決めた
 
 ---
 
@@ -31,15 +31,15 @@
 - **11/11 に利用者が回答して公開済み**：データを収集する → おおよその位置・製品の操作（どちらも App の機能のため、身元に結び付けない、トラッキングに使わない）。開発プランの D-43
 - プライバシーポリシーの URL：`https://bike-chance.vercel.app/privacy`
 
-## 4. 1.0 の版
+## 4. 版の情報（1.1）
 
-### 4.1 プロモーションテキスト（75 / 170 字）
+### 4.1 プロモーションテキスト（75 / 170 字。1.0 から変えない）
 
 ```text
 ポートに着いたとき、自転車を借りられるか・返せるかを、降水確率のように確率で表示します。5 分先から 3 時間先まで、5 分ごとに作り直した予測です。
 ```
 
-### 4.2 説明（1784 / 4,000 字）
+### 4.2 説明（1818 / 4,000 字。1.1 で直した）
 
 ```text
 BikeChance は、シェアサイクルのポートに着いたとき、自転車を「借りられる確率」と、返す場所が空いていて「返せる確率」を、降水確率のように表示する iPhone アプリです。
@@ -48,9 +48,9 @@ BikeChance は、シェアサイクルのポートに着いたとき、自転車
 
 ■ できること
 ・地図：到着する時刻（15 分後から 3 時間後まで）を選ぶと、その時刻に借りられる・返せる確率でポートを色分けします。「いま」を選ぶと、いまの台数で色分けします
-・ポートの詳細：いまの台数（観測した時刻つき）、5 分先から 3 時間先までの確率、直近 24 時間の台数の動き
+・ポートの画面：いまの台数（観測した時刻つき）と、5 分先から 3 時間先までの確率を、時刻ごとの数字つきの棒で表示します。借りる・返すを切り替えられます
 ・ふだんの傾向：過去 4 週の観測から作った、曜日（平日・土曜・日曜と祝日）と時間ごとの借りやすさ・返しやすさ。いまの台数を見ていないので予測ではありませんが、来週までの予定を立てる目安になります
-・行程チェック：出発の時刻と目的地を選ぶと、出発のポートで借りられる確率と、目的地のポートで返せる確率を並べて表示します。近くのほかのポートも、徒歩の距離つきで出します
+・行程チェック：行き先を検索するか地図から選び、出発の時刻を決めると、出発のポートで借りられる確率と、行き先のポートで返せる確率を並べて表示します。近くのほかのポートも、徒歩の距離つきで出します
 ・お気に入り：よく使うポートを 20 か所まで登録できます。通信できないときは、最後に取得した値を、何分前の値かを添えて表示します
 ・文字の大きさの設定とダークモードに対応しています
 
@@ -76,6 +76,7 @@ OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet
 天気予報は、Open-Meteo（Weather data by Open-Meteo.com）のデータを予測の材料に加工して利用しています（クリエイティブ・コモンズ・ライセンス 表示4.0国際）。
 ```
 
+- **1.1 で直した所**：「■ できること」の 2 つの項（ポートの画面・行程チェック）だけ。直近 24 時間の台数の動きは、アプリから外したので消した
 - **断定しない**（CLAUDE.md §2 の 7）：「必ず借りられる」とは書かず、確率の読み方と保証しないことを書いた
 - 事業者の名前は、**対応している事業者として事実を書く所だけ**に出す（公式ではないことを同じ節に書いた）
 - クレジットは CC BY 4.0 の「改変して利用する場合」の書式（開発プラン §3.7）。祝日（内閣府）と行政区域（総務省）の出典は、アプリの「データについて」には在るが、説明文には入れていない（予測そのものの材料ではないため。入れるなら `DATA_SOURCES` の文をそのまま写す）
@@ -96,13 +97,48 @@ OpenStreet株式会社 / 公共交通オープンデータ協議会、OpenStreet
 | サポート URL | `https://bike-chance.vercel.app/support` |
 | マーケティング URL | 空（任意） |
 | 著作権 | `2026 ＜利用者の本名＞`（© は自動で付く。**表記は App Store Connect の「ビジネス」に出る法的な氏名と同じ**——個人で登録した場合、販売元は登録した法的な氏名と同じになる。メンバーシップの詳細には出ない）。**11/21 に決めた：本名**（個人で登録した Developer Program で販売元に出る名前と同じ表記にする。**名前はこの文書に書かない**——入れるのは利用者）。Apple の説明は「アプリの独占的な権利を持つ人か団体の名前を、権利を得た年に続けて書く」 |
-| 版のリリース | **審査の承認の後に手動で出す**（11/14 に決めた。承認された時刻ではなく、朝の点検の後に出す） |
+| 版のリリース | **審査の承認の後に手動で出す**（11/14 に決めた。承認された時刻ではなく、朝の点検の後に出す）。**1.1 も手動で、12/24 に出した**（1/5〜1/8 の予定を前倒しした。D-58）。**段階的なリリース（7 日かけて配る）は使わない**——利用者がまだ少なく、分ける意味が無い |
 | 輸出コンプライアンス | `ITSAppUsesNonExemptEncryption = NO`（HTTPS だけ。ビルドの設定に入っている） |
 
 ### 4.5 App Review に関する情報
 
 - **サインインは不要**（「サインインが必要です」のチェックを外す。TestFlight の外部テストと同じ）
 - 連絡先：利用者の氏名・電話・メール（TestFlight の審査の連絡先と同じ）
+- **1.1 で入れたメモ**（英文。3,304 / 4,000 バイト。12/22 に作り、12/23 に 1 の 1 文目を直して出した。1.0 のメモの 1（収録）を「1.1 で変わった所」に、3（使い方）を新しい画面に合わせた）：
+
+```text
+1. WHAT IS NEW IN 1.1
+Only the port screen and the destination screen changed, plus a small layout fix at the top of the map. No new permission, data collection, account, paid content or third-party SDK was added.
+- The port screen now shows the current count at the top, then the probability for the next 3 hours as bars, then the usual pattern.
+- The destination screen now has a search field at the top and a map below it.
+
+2. PURPOSE AND AUDIENCE
+BikeChance shows, like a chance of rain, the probability that you can rent a bike, or return one, when you arrive at a bike-share station ("port") in Japan. It covers HELLO CYCLING and docomo bike share. The current count does not tell you whether a bike or an empty dock will still be there when you arrive. BikeChance updates predictions for every port every 5 minutes, from 5 minutes to 3 hours ahead. It is for riders of these services, such as commuters and visitors in Tokyo. It is not an official app of either operator and cannot reserve, rent or return bikes.
+
+3. HOW TO USE
+- On launch, a map around Tokyo Station shows ports colored by availability.
+- At the top left, the clock button ("いまの空き") sets the arrival time: now, or 15 minutes to 3 hours later. After you choose a later time, a "借りる | 返す" (rent | return) switch appears, and the colors show the probability at that time.
+- Tap a port to see its count now ("いま"), the next 3 hours as bars ("これから 3 時間"; tap a bar to read that time) and the usual pattern by day and hour. The "借りる | 返す" switch chooses rent or return. The star adds it to favorites.
+- "ここから行程をチェック" checks a trip. The destination screen opens first: search for a place, or tap a port on the map, then tap "このポートに返す". The app shows the chance to rent at the start and to return at the destination. You can also change when to leave.
+- At the top right, the star button lists favorites. "データについて" at the bottom shows the credits.
+- The arrow button at the top right moves the map to your location. It asks for permission only when tapped and is optional. Reviewers outside Japan: please use the default Tokyo map.
+No account is needed. An internet connection is required. The interface is in Japanese.
+
+4. EXTERNAL SERVICES
+- ODPT (Public Transportation Open Data Center, Japan): station status (GBFS), CC BY 4.0. The core data.
+- Open-Meteo: hourly weather forecasts, used only on our server as an input to the model. CC BY 4.0, under its free non-commercial terms; the app has no ads or subscriptions.
+- Our backend API (bike-chance.vercel.app) on Vercel, with Supabase. Predictions come from our own model; no third-party AI service is used.
+- Apple MapKit: the map, destination search and cycling travel-time estimates.
+No analytics or advertising SDK is used.
+
+5. REGION AND THIRD-PARTY MATERIAL
+The app is available only on the Japanese App Store and covers ports in Japan only. The station data is open data published by ODPT under CC BY 4.0, which allows commercial use with attribution. The app shows the attribution and ODPT's notice on the "データについて" screen and in the App Store description. The app is not affiliated with or endorsed by OpenStreet Corp. (HELLO CYCLING) or docomo bike share, Inc.
+```
+
+- 1.0 のときは新しいアプリの申請だったので、画面収録と 6 項目を求められた（下の 11/29）。**1.1 でも求められたら、TestFlight の 1.1 で撮り直して返信に付ける**（1.0 の収録は前の画面なので使わない）
+
+**以下は 1.0 のときの記録。**
+
 - メモ（614 / 4,000 字）：
 
 ```text
@@ -173,7 +209,24 @@ Please let us know if you need anything else.
 Best regards
 ```
 
-### 4.6 スクリーンショット（**11/25 に推奨の 5 枚に決めた**。W12 プランの W12-03）
+### 4.6 スクリーンショット
+
+**1.1 の 6 枚**（12/22 19:06〜19:08 に撮った。**1 枚目だけは、地図の上の段を直した後（#275）の 12/23 15:57 に撮り直した**。iPhone 17 Pro Max・iOS 26.5 のシミュレータ、本番の実データ。縦・ライト・日本語、字幕なし）。**この順で入れる**（検索結果には最初の 3 枚まで出る）。12/23 に、この組で審査に出した（利用者）。
+
+| 順 | 画面 | 中身 | 1.0 から |
+|---|---|---|---|
+| 1 | 地図 | 新宿・「借りる」・30 分後の到着で色分け。緑・黄・赤がそろう | 撮り直し |
+| 2 | **ポートの画面** | 丸ビル：いま 3 台、1 時間後は 70%、棒が緑 → 黄 → 赤 | **新しい画面** |
+| 3 | **行き先を選ぶ** | 東京タワーを検索した後。近いポートが距離つきで並ぶ | **新しい画面** |
+| 4 | 行程チェック | 丸ビル → 東京タワーの近く。両方うまくいく可能性 95% | 撮り直し |
+| 5 | ふだんの傾向 | 丸ビル：棒と、7 日 × 24 時間の色の表 | 直近 24 時間が無い |
+| 6 | お気に入り | いつもの時刻つきの 4 件（HELLO CYCLING を 1 件含む） | 撮り直し |
+
+- 画像は利用者の Mac の `~/Developer/BikeChance-screenshots/2026-12-22-store/`（リポジトリには入れない）。`0-overview.png` が一覧、`appstore-large-1320x2868/` と `appstore-medium-1206x2622/` が入れる組（アルファなし。中型は縦横比を保って縮めた）
+- **両方の枠に同じ 6 枚を同じ順で入れる**（大型と中型。1.0 と同じ）。**版のページに出るのは中型の枠だけ**で、大型は「メディアマネージャーですべてのサイズを表示」の中にある。入れ替えないと、引き継がれた 1.0 の画像が残る（12/23）
+- **2027 年 4 月から、iOS 27.1 以降の SDK で作るアプリは iPhone Duo のスクリーンショットも必須になる**（Apple の「スクリーンショットの仕様」。12/23 に確かめた）。1.1 では入れていない
+
+**以下は 1.0 のときの記録**（11/25 に推奨の 5 枚に決めた。W12 プランの W12-03）。枠の決まりは 1.1 でも同じ（12/22 に Apple のヘルプで確かめた）。
 
 - ~~6.9 インチ（1320 × 2868）だけを入れる~~ → **2026 年に枠が組み替わった**（11/27、Apple の「スクリーンショットの仕様」で確かめた）。「6.9 インチ」の枠は無い：
   - **「Dynamic Island搭載iPhone（中型ディスプレイ）」が必須**（1206 × 2622 か 1179 × 2556）
@@ -192,7 +245,37 @@ Best regards
 - 地図を新宿にしたのは、東京駅のまわりは 30 分後の「借りる」がほぼ緑（158 ポートのうち緑 141・黄 6・赤 10）で、確率の色分けが伝わらないため（新宿は緑 69・黄 6・赤 31。W12 プラン §8 の 11/24）
 - 撮り直すときも平日の朝か夕方に撮る（借りる・返すの確率に幅が出る時間）。**撮った時刻と観測の時刻が画面に出るので、古い値の画面を使わない**
 
-## 5. 申請の前にすること（W12）
+### 4.7 このバージョンの最新情報（What's New。289 / 4,000 字。1.1 から必須）
+
+```text
+ポートの画面と、行き先の選び方を新しくしました。
+
+・ポートの画面：いちばん上にいまの台数、その下に「これから 3 時間」の見通しを、時刻ごとの数字つきの棒で表示します。棒を押すと、その時刻の可能性が大きく出ます
+・借りる・返すを、ポートの画面でも切り替えられるようになりました
+・行き先：検索の欄をいちばん上に置き、地図からもポートを選べるようにしました。場所を検索すると、近いポートを近い順に並べます
+・ポートの画面を開いたままでも、予測が新しくなります
+・地図：選んだ到着の時刻が、大きな文字でも読みやすくなりました
+・直近 24 時間の台数のグラフは、画面から外しました
+```
+
+## 5. 申請の前にすること
+
+### 5.1 1.1 を出す手順（利用者）
+
+**→ 12/24 に済んだ**：12/23 の 19:58 にアーカイブして TestFlight に上げ、実機の 7 つを確かめ（20:32）、その夜に審査に出した。12/24 の朝に合格し、その日に公開した。
+
+1. **TestFlight に上げる**（12/25〜12/26。4 つの PR がそろえば 12/23 からでもよい）：`apps/ios/README.md` の「TestFlight に上げる」の「毎回」のとおり。**先にメインの作業場所を最新の main に進める**
+2. **実機で確かめる**：`docs/261222_PLAN_UI_UX.md` の §9.3 の表
+3. **App Store Connect で 1.1 の版を作る**：アプリを選び、横の欄の iOS の「＋」→ 版の番号に `1.1` → 作成。**前の版の文と設定は、そのまま引き継がれる**（12/22 に Apple のヘルプで確かめた）。直すのは次の 4 つだけ
+   - 「このバージョンの最新情報」：§4.7
+   - 「説明」：§4.2
+   - スクリーンショット：§4.6 の 1.1 の組（大型と中型の両方。前の画像を消してから、同じ順で入れる。大型は「メディアマネージャーですべてのサイズを表示」から）
+   - 「App Review に関する情報」のメモ：§4.5 の 1.1 の英文
+4. **ビルドで 1.1 を選ぶ**。リリースは**手動**、段階的なリリースは**使わない**（§4.4）
+5. **審査に出す**（12/28 の予定を前倒しし、12/23 の夜に出した）。プライバシーの回答・年齢区分・価格・キーワードは変えない
+6. 承認されたら、朝の点検の後に公開する（1/4 のモデルの昇格とは別の日。1/9〜1/11 は変えない）。1/5〜1/8 の予定だったが、12/24 の朝に合格したので、その日に公開した
+
+### 5.2 1.0 のとき（W12。記録）
 
 1. **`MARKETING_VERSION` を 0.1 → 1.0 にする iOS の PR**（W11-08。0.1 のビルドでは 1.0 の版に出せない）と、iOS の README の TestFlight の手順の直し。**→ 11/17 に済んだ（#213）**
 2. **`/support` の冒頭と「ベータ版の不具合を知らせるには」を配信の形に直す Web の PR**（いま「TestFlight でベータ版を配っています」と書いてある。サポート URL は審査でも読まれる）。**→ W12 の PR U（11/24 の朝の枠）**
@@ -208,3 +291,6 @@ Best regards
 - **11/29 に審査から 2.1（情報が要る）が来た**：収録と英文のメモで返す（§4.5）。**再提出は利用者**（11/30 の時点でまだ）
 - **12/5 に再提出した**（利用者）。メモは画面の表示に合わせて直した英文、収録は返信に添付（§4.5）
 - **12/6 に審査に合格した**（版 1.0）。**12/7 23:48 に公開した**（利用者。手動のリリース。App Store に出るまで最大 24 時間）。URL は `https://apps.apple.com/app/bikechance/id6821381371`
+- **12/22 に 1.1 の文を用意した**（D-58）。**スクリーンショットの組は利用者が決める**（§4.6）
+- **12/23 の夜に 1.1 を審査に出した**（利用者）。スクリーンショットは §4.6 の 6 枚。**12/28 の予定を前倒しした**：実機の確認が 12/23 に済んだ。1.0 は審査に 9 日かかり（11/27 → 12/6。情報の追加を 1 回求められた）、12/28 に出すと、同じことが起きたときに公開の予定（1/5〜1/8）にぎりぎりになる。承認の後の公開待ちに期限は無い（30 日を超えると、お知らせのメールが来るだけ。Apple の App Store Connect ヘルプ）
+- **12/24 の朝に審査に合格した**（版 1.1。差し戻しなし）。**12/24 12:13 ごろに公開した**（利用者。手動のリリース。App Store に出るまで最大 24 時間）。1/5〜1/8 の予定を前倒しした：公開はアプリだけの変更で、本番の API もモデルも変えない。早く出せば、直すものが見つかっても 1/8 までにもう 1 版出せる

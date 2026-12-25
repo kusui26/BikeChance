@@ -19,14 +19,21 @@
 
 from collections.abc import Mapping
 from contextlib import nullcontext
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from bikechance_ml.features.grid import features_path, jst_yesterday
+from bikechance_ml.features.grid import (
+    JST,
+    NOT_READY_REASON,
+    features_path,
+    jst_date,
+    jst_yesterday,
+    window_ready_at,
+)
 from bikechance_ml.features.profile import SchemaMismatchError
 from bikechance_ml.features.reference_snapshot import (
     NEIGHBORS_NAME,
@@ -347,3 +354,52 @@ def test_a_profile_of_another_shape_stops_the_job() -> None:
     _, status, detail = port.finished[0]
     assert (status, detail["error"]) == ("failed", "SchemaMismatchError")
     assert port.uploads == []
+
+
+# ── 早すぎる回（W15 プランの所見 259、W16 プランの W16-02）──────────────
+def test_a_run_before_the_window_is_ready_is_skipped_without_building() -> None:
+    """**窓が揃う前に走った回は何も置かず `skipped`。** 前の完全な版を上書きしない。"""
+    port = FakePort()
+    too_early = window_ready_at(DAY) - timedelta(minutes=1)
+    assert job.skip_if_not_ready(port, DAY, too_early) is True
+    assert port.uploads == []
+    assert port.started == [JOB_NAME]
+    _, status, detail = port.finished[0]
+    assert status == "skipped"
+    assert detail == {
+        "date": DAY.isoformat(),
+        "reason": NOT_READY_REASON,
+        "ready_at": window_ready_at(DAY).isoformat(),
+    }
+
+
+def test_a_run_after_the_window_is_ready_goes_on() -> None:
+    """**揃った後は何も記録せずに通す**（その後の作る・置く・記録は今までどおり）。"""
+    port = FakePort()
+    assert job.skip_if_not_ready(port, DAY, window_ready_at(DAY)) is False
+    assert (port.uploads, port.started, port.finished) == ([], [], [])
+
+
+def test_the_late_schedule_of_12_16_would_have_been_skipped() -> None:
+    """**12/16 00:11 JST に「前日」の 12-15 を作った回**（実際は欠けたまま `ok` だった）。"""
+    port = FakePort()
+    late = datetime(2026, 12, 16, 0, 11, tzinfo=JST)
+    assert job.skip_if_not_ready(port, jst_yesterday(late), late) is True
+    assert port.finished[0][1] == "skipped"
+
+
+def test_run_with_upload_for_today_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """**今日の分は必ず早すぎる**（窓は翌日 04:00 JST に揃う）。終了コードは 0。"""
+    port = _patched(monkeypatch)
+    today = jst_date(datetime.now(UTC))
+    assert job.run(["--date", today.isoformat(), "--upload"]) == 0
+    assert port.uploads == []
+    assert port.finished[0][1] == "skipped"
+
+
+def test_run_without_upload_builds_even_when_early(monkeypatch: pytest.MonkeyPatch) -> None:
+    """**試し打ちは早くても作る**（置かず記録もしない。欠けは `missing_hours` に出る）。"""
+    port = _patched(monkeypatch)
+    today = jst_date(datetime.now(UTC))
+    assert job.run(["--date", today.isoformat()]) == 0
+    assert (port.uploads, port.started, port.finished) == ([], [], [])

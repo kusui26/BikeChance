@@ -32,9 +32,6 @@ public enum MarkerGrouping {
     /// まとめる距離（m）。
     public static let mergeDistanceMeters = 1.0
 
-    /// 緯度 1 度の長さ（m）。**1 m を測るだけ**なので、球の近似で足りる。
-    static let metersPerDegree = 111_320.0
-
     /// まとめる。**どのポートもちょうど 1 つの組に入る**。組の並びは、組の先頭の入力の位置。
     public static func group(_ stations: [StationCurrent]) -> [MarkerGroup] {
         var roots = UnionFind(count: stations.count)
@@ -51,25 +48,19 @@ public enum MarkerGrouping {
     /// 1 m 以内の組（添字）。**緯度で並べて、緯度の差が 1 m を越えたら打ち切る**。
     static func closePairs(_ stations: [StationCurrent]) -> [(Int, Int)] {
         let order = stations.indices.sorted { stations[$0].latitude < stations[$1].latitude }
-        let latitudeWindow = mergeDistanceMeters / metersPerDegree
+        let latitudeWindow = mergeDistanceMeters / Coordinate.metersPerDegree
         var pairs: [(Int, Int)] = []
         for (position, left) in order.enumerated() {
             for right in order[(position + 1)...] {
                 if stations[right].latitude - stations[left].latitude > latitudeWindow { break }
-                if distanceMeters(stations[left], stations[right]) <= mergeDistanceMeters {
+                let meters = stations[left].coordinate.distanceMeters(
+                    to: stations[right].coordinate)
+                if meters <= mergeDistanceMeters {
                     pairs.append((left, right))
                 }
             }
         }
         return pairs
-    }
-
-    /// 2 点の距離（m）。**経度の縮みを補正する**（東京で経度 1 度は緯度 1 度の約 0.81 倍）。
-    static func distanceMeters(_ a: StationCurrent, _ b: StationCurrent) -> Double {
-        let latitude = (a.latitude + b.latitude) / 2 * .pi / 180
-        let dLat = (b.latitude - a.latitude) * metersPerDegree
-        let dLon = (b.longitude - a.longitude) * metersPerDegree * cos(latitude)
-        return (dLat * dLat + dLon * dLon).squareRoot()
     }
 }
 

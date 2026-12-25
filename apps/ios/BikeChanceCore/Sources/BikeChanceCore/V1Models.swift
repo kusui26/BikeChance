@@ -312,26 +312,6 @@ public struct ForecastCurve: Decodable, Equatable, Sendable {
     }
 }
 
-/// 直近 24 時間の実績（1 時間ごと）。
-///
-/// **観測の無かった時間帯は要素ごと欠ける。** 0 を入れると「0 台だった」に見えるので、
-/// サーバーが行を作らない。**グラフは穴を穴として描く**（線でつながない）。
-public struct RecentHour: Decodable, Equatable, Sendable {
-    /// その時間の始まり。
-    public let hourStart: Date
-    /// 貸出と返却の**両方が観測できた**回数。
-    public let count: Int
-    public let bikesMean: Double
-    public let docksMean: Double
-
-    private enum CodingKeys: String, CodingKey {
-        case hourStart = "hour_start"
-        case count = "n"
-        case bikesMean = "bikes_mean"
-        case docksMean = "docks_mean"
-    }
-}
-
 /// ふだんの傾向の 1 日（`trend.days[]`。W9-05、開発プランの D-47）。**予測ではない。**
 ///
 /// **日付は JST の暦日の文字列のまま持つ**（`Date` にしない）。時刻ではなく「その日」で、
@@ -372,6 +352,9 @@ public struct StationTrend: Decodable, Equatable, Sendable {
 ///
 /// **`at` を送らない。** 曲線が返るので到着時刻が要らず、送ると同じポートの URL が
 /// 5 分ごとに割れて CDN が効かない。
+///
+/// **直近 24 時間（`recent`）は読まない**（D-58。画面から外した）。サーバーは返し続ける——
+/// 版 1.0 のアプリには必須の欄で、無いと応答ごと読めない。
 public struct StationDetailResponse: Decodable, Equatable, Sendable {
     public let apiVersion: String
     public let generatedAt: Date
@@ -379,8 +362,6 @@ public struct StationDetailResponse: Decodable, Equatable, Sendable {
     public let station: StationCurrent
     /// **生の 10 点**。予測が無い・古ければ nil（**理由は返らない**）。
     public let forecastCurve: ForecastCurve?
-    /// 直近 24 時間（**最大 24 件**。観測の無い時間帯は入らない）。
-    public let recent: [RecentHour]
     /// ふだんの傾向（W9-05）。**まだ写していない・版が古いポートは nil**。
     /// **W9 の PR B より前のサーバーは返さない**ので省略可にする（返らなければ欄に「まだ出せない」）。
     public let trend: StationTrend?
@@ -397,7 +378,6 @@ public struct StationDetailResponse: Decodable, Equatable, Sendable {
         case isStale = "stale"
         case station
         case forecastCurve = "forecast_curve"
-        case recent
         case trend
         case feeds
         case attributionPreface = "attribution_preface"

@@ -176,6 +176,30 @@ def parquet_hours(
     return tuple(first + timedelta(hours=offset) for offset in range(count))
 
 
+#: 毎時の Parquet が畳まれるまでの余裕。`/ml/compact` は毎時 9 分に前の 1 時間を畳み、
+#: 数分で終わる（`COMPACT_CRON`）。1 回遅れても拾えるように 1 時間みる。
+COMPACT_GRACE: Final[timedelta] = timedelta(hours=1)
+
+#: 窓の Parquet がまだ畳まれていない時刻に走った回を閉じるときの理由（W15 プランの所見 259）。
+NOT_READY_REASON: Final[str] = "lookahead_not_ready"
+
+
+def window_ready_at(
+    day: date,
+    lookback_hours: int = LOOKBACK_HOURS,
+    lookahead_hours: int = LOOKAHEAD_HOURS,
+) -> datetime:
+    """その日の窓の Parquet が**すべて畳まれているはずの時刻**（UTC）。
+
+    窓の最後の時間帯の終わりに `COMPACT_GRACE` を足す。**これより前に走った回は、先読みの
+    観測が欠けたまま作ってしまう**——GitHub の定時が遅れて JST の日付をまたぐと、
+    「前日」が 1 日ずれてそうなる（2026-12-16 00:11 の回。W15 プランの所見 259）。
+    これより後に欠けている時間帯は、本当に収集が抜けた時間として扱う（補間しない）。
+    """
+    last = parquet_hours(day, lookback_hours, lookahead_hours)[-1]
+    return last + timedelta(hours=1) + COMPACT_GRACE
+
+
 def _floor_hour(at: datetime) -> datetime:
     return at.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
 

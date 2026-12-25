@@ -14,14 +14,21 @@ struct ArrivalBar: View {
     let now: Date
     let select: (ArrivalChoice) -> Void
 
+    /// 「借りる／返す」の幅（pt）。この部品の字は設定で育たないので、下限は一定でよい。
+    /// **狭めすぎると「借…」と切れる**（12/23 のシミュレータで、78 pt は切れ、92 pt は切れない）。
+    private static let intentMinWidth: CGFloat = 92
+    private static let intentMaxWidth: CGFloat = 160
+
     var body: some View {
         HStack(spacing: 8) {
-            arrivalMenu
+            // **時刻の字を先に入れる**（余った幅を「借りる／返す」が使う）
+            arrivalMenu.layoutPriority(1)
             if arrival.wantsForecast {
                 intentPicker
             }
         }
-        .padding(.horizontal, 12)
+        // 右隣のボタンとのあいだは、外側の段が空ける（ここでも空けると、段に入りきらない）
+        .padding(.leading, 12)
         .animation(.default, value: arrival)
     }
 
@@ -34,13 +41,19 @@ struct ArrivalBar: View {
                 }
             }
         } label: {
-            Label(arrival.label(now: now), systemImage: "clock")
+            Label(unbrokenLabel, systemImage: "clock")
                 .font(.footnote.weight(.medium))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(.regularMaterial, in: Capsule())
         }
         .accessibilityLabel("到着時刻。いまは \(arrival.label(now: now))")
+    }
+
+    /// 出す字。**「到着」の途中で折らせない**（U+2060）——大きな字で入りきらないとき、
+    /// 「15:45 到／着」と割れた。読み上げには、印の無い字を渡す。
+    private var unbrokenLabel: String {
+        arrival.label(now: now).replacing("到着", with: "到\u{2060}着")
     }
 
     /// `Picker` に渡す口。**選び直しは `StationsModel` を通す**（取り直しが要るため）。
@@ -55,7 +68,7 @@ struct ArrivalBar: View {
             }
         }
         .pickerStyle(.segmented)
-        .frame(maxWidth: 160)
+        .frame(minWidth: Self.intentMinWidth, maxWidth: Self.intentMaxWidth)
         .background(.regularMaterial, in: Capsule())
     }
 }

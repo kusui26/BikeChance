@@ -4,12 +4,13 @@
 起点、Parquet のパスは UTC。ここがずれると 1 日の境界が静かに 9 時間ずれる。
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from bikechance_ml.features.constants import GRID_MINUTES, GRID_POINTS_PER_DAY
 from bikechance_ml.features.grid import (
+    COMPACT_GRACE,
     JST,
     build_grid,
     day_start,
@@ -19,6 +20,7 @@ from bikechance_ml.features.grid import (
     jst_minute_of_day,
     parquet_hours,
     to_epoch_ms,
+    window_ready_at,
 )
 
 DAY = date(2026, 9, 7)
@@ -89,3 +91,20 @@ def test_jst_is_a_fixed_offset() -> None:
     summer = datetime(2026, 8, 1, 12, tzinfo=JST)
     winter = datetime(2026, 1, 1, 12, tzinfo=JST)
     assert summer.utcoffset() == winter.utcoffset()
+
+
+# ── 窓が畳まれる時刻（W15 プランの所見 259、W16 プランの W16-02）──────────
+def test_the_window_is_ready_an_hour_after_its_last_hour_is_compacted() -> None:
+    """**学習の窓（先読み 3 時間）は翌日 04:00 JST に揃う。** 最後の時間帯は 02:00〜03:00 JST。"""
+    ready = window_ready_at(date(2026, 12, 15))
+    assert ready == datetime(2026, 12, 16, 4, 0, tzinfo=JST)
+    assert ready - parquet_hours(date(2026, 12, 15))[-1] == timedelta(hours=1) + COMPACT_GRACE
+
+
+def test_the_late_schedule_of_12_16_was_too_early() -> None:
+    """**12/16 00:11 の回は早すぎ、10:15 の起こす回は間に合う**（実際に起きた 2 つ）。"""
+    ready = window_ready_at(date(2026, 12, 15))
+    assert datetime(2026, 12, 16, 0, 11, tzinfo=JST) < ready
+    assert datetime(2026, 12, 16, 10, 15, tzinfo=JST) >= ready
+    # 定時の 06:00 JST も間に合う（遅れずに来た日）
+    assert datetime(2026, 12, 16, 6, 0, tzinfo=JST) >= ready

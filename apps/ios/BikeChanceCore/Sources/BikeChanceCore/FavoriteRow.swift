@@ -73,7 +73,7 @@ extension FavoriteRow {
         self.freshness = freshness
         self.availability = RideIntent.allCases.map { intent in
             Availability(
-                title: intent.verb,
+                intent: intent,
                 value: detail.station.countText(for: intent, freshness: freshness),
                 caution: detail.station.stopNote(for: intent)
             )
@@ -91,7 +91,7 @@ extension FavoriteRow {
         self.source = .missing(message)
         self.freshness = .unknown
         self.availability = RideIntent.allCases.map { intent in
-            Availability(title: intent.verb, value: StationDetail.unknownValue, caution: nil)
+            Availability(intent: intent, value: StationDetail.unknownValue, caution: nil)
         }
         self.forecast = .notRequested
     }
