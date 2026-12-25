@@ -10,9 +10,9 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
     window_study run --stage 1 --local /content/data --out <Drive>/runs --scratch /content/scratch
     window_study run --stage FG --fold F1 ...（段 F・G を折りごとに 2 つのセッションで並べる）
     window_study compare --runs <Drive>/runs --out <Drive>/summary --local /content/data
-    window_study verify --runs <Drive>/placing --only P/G1,P/FLG（写した成果物の SHA-256）
+    window_study verify --runs <Drive>/placing --only P/G4-,P/FLG-（写した成果物の SHA-256）
     window_study notebook --sha <40 桁> --repo <URL> --drive-dir <マイドライブの下> --write <.ipynb>
-    window_study placing-notebook --sha <40 桁> --repo <URL> --drive-dir <…> --only P/G1,P/FLG ...
+    window_study placing-notebook --sha <40 桁> --repo <URL> --drive-dir <…> --only P/G4-,P/FLG- ...
 
 **1 回ごとに、手元の作業場（`--scratch`）に書いてから写す。** 写し終えたら最後に `done.json` を
 書く。だから `done.json` のある回だけが「済み」で、途中で止まった回は次に走らせ直す（再開）。
@@ -23,13 +23,11 @@ Colab で使う（付録 B）。**Storage にも登録簿にも触れない。**
 """
 
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
 import platform
 import shutil
-import subprocess
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
@@ -62,9 +60,9 @@ from bikechance_ml.analysis.study_arms import (
     runs_of,
 )
 from bikechance_ml.eval import prediction_table
-from bikechance_ml.jobs import measure_fit, memory_trace
-from bikechance_ml.models.artifact import artifact_path, from_bytes
-from bikechance_ml.models.registry import MODEL_BUCKET
+from bikechance_ml.jobs import measure_fit, memory_trace, provenance
+from bikechance_ml.models import registry
+from bikechance_ml.models.artifact import from_bytes
 
 KIB_PER_GIB: Final[int] = 1024 * 1024
 #: 既定のスレッド数（Actions の標準のランナーと同じ 4。§4.7）。
@@ -76,8 +74,6 @@ DEFAULT_MIN_RAM_GIB: Final[float] = 45.0
 #: 比べの書き出し（`compare` の `--out` の下）。
 SUMMARY_MARKDOWN: Final[str] = "compare.md"
 SUMMARY_JSON: Final[str] = "compare.json"
-GIT_TIMEOUT_S: Final[float] = 10.0
-COPY_CHUNK_BYTES: Final[int] = 1 << 20
 #: 1 回の中の段（入出力の例外の記録に添える）。
 PHASE_CHECK: Final[str] = "走らせる前の確かめ"
 PHASE_FIT: Final[str] = "当てはめ"
@@ -155,19 +151,8 @@ def code_version() -> str:
 
 
 def _git(*argv: str) -> str | None:
-    """このコードの置き場で git を 1 回。**失敗したら `None`**（git が無い・リポジトリでない）。"""
-    try:
-        done = subprocess.run(
-            ["git", *argv],
-            cwd=Path(__file__).resolve().parent,
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_S,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return done.stdout.strip()
+    """このコードの置き場で git を 1 回。**失敗したら `None`**（`jobs/provenance.git`）。"""
+    return provenance.git(*argv)
 
 
 def run_env(options: argparse.Namespace) -> int:
@@ -515,7 +500,7 @@ def load_r0(runs: Path, local: Path | None) -> compare.ArtifactGap | None:
     ours = paths_of(runs, run_of(f"R/{REFERENCE_ARM}"))
     if local is None or not ours.done.exists():
         return None
-    theirs = local / MODEL_BUCKET / artifact_path(PRODUCTION_FOREST)
+    theirs = local / registry.local_artifact(PRODUCTION_FOREST)
     if not theirs.exists():
         return None
     return compare.artifact_gap(
@@ -620,14 +605,8 @@ def _recorded(entry: object) -> str | None:
 
 
 def _sha256(path: Path) -> str | None:
-    """ファイルの SHA-256。**無ければ `None`。**"""
-    if not path.is_file():
-        return None
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(COPY_CHUNK_BYTES):
-            digest.update(chunk)
-    return digest.hexdigest()
+    """ファイルの SHA-256。**無ければ `None`**（`jobs/provenance.file_sha256`）。"""
+    return provenance.file_sha256(path)
 
 
 # ── 小さな道具 ────────────────────────────────────────────────
@@ -665,7 +644,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     _add_compare(commands.add_parser("compare", help="済んだ回を比べ、判定を書く"))
     verify = commands.add_parser("verify", help="済んだ回の書き出しの SHA-256 を確かめる")
     verify.add_argument("--runs", required=True, help="run の --out")
-    verify.add_argument("--only", required=True, help="回を並べる（P/G1,P/FLG のように）")
+    verify.add_argument("--only", required=True, help="回を並べる（P/G4-,P/FLG- のように）")
     _add_notebook(commands.add_parser("notebook", help="Colab のノートを書く"))
     _add_placing_notebook(commands.add_parser("placing-notebook", help="置く回のノートを書く"))
     options = parser.parse_args(argv)
@@ -702,7 +681,7 @@ def _add_placing_notebook(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sha", required=True, help="固定するコードの SHA（40 桁）")
     parser.add_argument("--repo", required=True, help="clone する公開リポジトリの URL")
     parser.add_argument("--drive-dir", required=True, help="マイドライブの下の調べの場所")
-    parser.add_argument("--only", required=True, help="置く回の並び（P/G1,P/FLG のように）")
+    parser.add_argument("--only", required=True, help="置く回の並び（P/G4-,P/FLG- のように）")
     parser.add_argument("--write", required=True, help="ノートを書く場所（.ipynb）")
 
 

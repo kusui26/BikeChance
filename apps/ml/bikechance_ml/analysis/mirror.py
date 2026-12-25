@@ -45,12 +45,12 @@ from bikechance_ml.config import read_storage_config
 from bikechance_ml.features import profile
 from bikechance_ml.features.grid import features_path, profile_path
 from bikechance_ml.io.supabase import PARQUET_BUCKET, open_storage
+
+# マニフェストの名前（**根の直下**に置き、写しといっしょに運ぶ）は、登録の道と同じ 1 つ
+from bikechance_ml.jobs.provenance import MANIFEST_NAME
 from bikechance_ml.jobs.window import days_between
 from bikechance_ml.models import artifact as lightgbm_artifact
-from bikechance_ml.models.registry import MODEL_BUCKET
-
-#: マニフェストの名前。**根の直下**に置く（写しといっしょに運ぶ）。
-MANIFEST_NAME: Final[str] = "manifest.json"
+from bikechance_ml.models.registry import MODEL_BUCKET, local_path
 
 #: マニフェストの書式の版。欄を変えたら上げる。
 MANIFEST_FORMAT: Final[int] = 1
@@ -88,8 +88,9 @@ class Wanted:
 
     @property
     def local(self) -> str:
-        """根からのパス。**`gbfs-parquet` はそのまま**（`--local` の規約）、ほかは頭にバケット。"""
-        return self.path if self.bucket == PARQUET_BUCKET else f"{self.bucket}/{self.path}"
+        """根からのパス。**`gbfs-parquet` はそのまま**（`--local` の規約）、森は頭にバケット
+        （`models/registry.local_path`。当てはめの `--compare-forests` が同じ並びで読む）。"""
+        return self.path if self.bucket == PARQUET_BUCKET else local_path(self.path)
 
 
 @dataclass(frozen=True)
