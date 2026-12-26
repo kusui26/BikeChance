@@ -49,7 +49,6 @@ from bikechance_ml.jobs.fit_baseline import build_artifact
 from bikechance_ml.jobs.infer import (
     IN_COLUMNS,
     NO_OBSERVATION,
-    PROFILE_FALLBACK_DAYS,
     SHADOW_NO_PROFILE,
     Forecast,
     InferSummary,
@@ -67,6 +66,7 @@ from bikechance_ml.jobs.infer import (
     to_record,
     to_x1000,
 )
+from bikechance_ml.jobs.serving_profiles import PROFILE_FALLBACK_DAYS
 from bikechance_ml.jobs.snapshot_table import Snapshot, StationRow
 from bikechance_ml.models import composite, registry
 from bikechance_ml.models.predictor import BaselinePredictor

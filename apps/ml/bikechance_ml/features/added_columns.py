@@ -1,18 +1,20 @@
 """v4 の表の行に、**版で足す列**（v5 の FL・LG）を付ける（開発プランの D-54。計画の §16.4）。純粋。
 
 **森が行の上を歩くすべての所が、この 1 つを通る**：当てはめの学習と検証の行、比べる森、
-合成器の境目の測り（`jobs/build_composite.py`）、推論（E5）。足す列は、行の鍵（ポート・
-時刻・水平・曜日種別・台数）と、**基準の日の前日の版**のプロファイル（`DayProfiles`）だけで
+合成器の境目の測り（`jobs/build_composite.py`）、推論（`jobs/infer.py`）。足す列は、行の鍵
+（ポート・時刻・水平・曜日種別・台数）と、**基準の日の前日の版**のプロファイル（`DayProfiles`）だけで
 決まる。だから学習サンプル（v4）は作り直さない。
 
 プロファイルの作り方は 2 つあるが、引く形は同じ `profile.Lookup` である。
   * 当てはめ：日次の表を窓で足して作り直す（`jobs/profile_days.py`）
-  * 推論（E5）：版の表（`profile.parquet` と 84 日の表）を読む（`profile.lookup`）
+  * 推論：版の表（`profile.parquet` と 84 日の表）の、要る枠だけを読む（`profile.lookup`。
+    `jobs/serving_profiles.py`・`jobs/serving_columns.py`）
 **同じ和なら同じ値になる**（割るのは `profile.lookup_of_cells` の 1 か所）。
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Final
 
 import numpy as np
@@ -21,7 +23,7 @@ import pyarrow as pa
 from bikechance_ml.features import profile
 from bikechance_ml.features.arrays import Float32, Float64, Int64
 from bikechance_ml.features.feature_sets import FAMILIES, columns_of
-from bikechance_ml.features.flow_ahead import FlowRows, flow_columns
+from bikechance_ml.features.flow_ahead import FlowRows, flow_cells, flow_columns
 from bikechance_ml.features.long_profile import long_columns
 
 #: 足す列を作るのに読む、表の列（どれも v4 の学習サンプルと推論の表に在る）。
@@ -92,6 +94,20 @@ def added_values(
             )
         )
     return values
+
+
+def short_cells(
+    families: Sequence[str], at: datetime, holidays: frozenset[date]
+) -> tuple[tuple[str, int], ...]:
+    """基準時刻 `at` の推論が、**28 日の表から引くセル**（昇順・重複なし）。
+
+    ふだんは `prof_*` の到着の枠だけ（7〜8 枠）。**FL を足す周期は、いまの枠から到着の枠まで**
+    （13 枠。`flow_ahead.flow_cells`）。
+    """
+    needed = profile.serving_cells(at, holidays)
+    if "fl" not in families:
+        return needed
+    return tuple(sorted({*needed, *flow_cells(at, holidays)}))
 
 
 def flow_rows(table: pa.Table, ports: Sequence[tuple[str, str]]) -> FlowRows:

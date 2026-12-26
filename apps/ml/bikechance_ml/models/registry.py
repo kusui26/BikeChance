@@ -31,7 +31,7 @@ from typing import Final, Protocol
 import pyarrow as pa
 
 from bikechance_ml.baselines.artifact import from_bytes as baseline_from_bytes
-from bikechance_ml.features.constants import FEATURE_SET
+from bikechance_ml.features import feature_sets
 from bikechance_ml.features.schema import PROFILE_COLUMNS
 from bikechance_ml.models import artifact as lightgbm
 from bikechance_ml.models import composite
@@ -46,7 +46,7 @@ BASELINE_KIND: Final[str] = "baseline"
 LIGHTGBM_KIND: Final[str] = "lightgbm"
 COMPOSITE_KIND: Final[str] = composite.KIND
 
-#: **特徴量の版が一致しなければ配らない**種類（森がすべての列を読む）。
+#: **推論が作れる特徴量の版でなければ配らない**種類（森がすべての列を読む）。
 STRICT_FEATURE_KINDS: Final[frozenset[str]] = frozenset({LIGHTGBM_KIND, COMPOSITE_KIND})
 
 #: 配信中の状態。**この名前では成果物を置かない**（W6-19、契約 38）。
@@ -254,8 +254,21 @@ def _reads_profile_columns(artifact: lightgbm.LightGbmArtifact) -> bool:
     return any(name in PROFILE_COLUMNS for name in artifact.columns)
 
 
+def reads_added(predictor: Predictor) -> bool:
+    """**版で足す列（v5 の FL・LG）を読む形か。** 分からない種類は「読む」とみなす（`reads_profile`
+    と同じ理由）。**全セル B3 の合成器は読まない**ので、列を作れなかった周期も止めずに配れる。"""
+    if isinstance(predictor, BaselinePredictor):
+        return False
+    if isinstance(predictor, lightgbm.LightGbmPredictor):
+        return bool(feature_sets.families_for(predictor.feature_set))
+    if isinstance(predictor, composite.CompositePredictor):
+        return predictor.walks_forest and bool(feature_sets.families_for(predictor.feature_set))
+    return True
+
+
 def for_cycle(predictor: Predictor, profile_read: bool) -> Predictor:
     """その周期に配る形。**プロファイルを読めなかった周期、合成器は全セル B3 にする**（契約 33）。
+    v5 の森の合成器は、足す列を作れなかった周期もここを通る（`jobs/infer.py` の `form_for`）。
 
     LightGBM 単体はそのまま返す——推論が止める（`prof_*` を読む版は、読めなかった周期に
     配らない）。B3 はそもそも `prof_*` を読まない。**版の名前は変えない**（記録に残るのは
@@ -286,7 +299,7 @@ def _build(registered: Registered, body: bytes) -> Predictor:
     predictor = _read(registered, body)
     _refuse_a_lying_row(registered, predictor.feature_set)
     if registered.kind in STRICT_FEATURE_KINDS:
-        _refuse_another_feature_set(predictor.feature_set, registered.model_version)
+        _refuse_unservable(predictor.feature_set, registered.model_version)
     return predictor
 
 
@@ -314,19 +327,22 @@ def _refuse_a_lying_row(registered: Registered, model_feature_set: str) -> None:
         )
 
 
-def _refuse_another_feature_set(model_feature_set: str, model_version: str) -> None:
-    """**LightGBM は特徴量の版が一致しなければ配らない**（CLAUDE.md §2 の原則 4）。
+def _refuse_unservable(model_feature_set: str, model_version: str) -> None:
+    """**森は、推論が列を作れる版でなければ配らない**（CLAUDE.md §2 の原則 4）。
 
-    `MODEL_COLUMNS` をすべて読むので、版が違えば「同じ名前で意味の違う列」を見る
+    森は版の列をすべて読むので、版が違えば「同じ名前で意味の違う列」を見る
     （v1 は容量まわり、v2 は `minutes_since_last_change`、v3 は天気、v4 はプロファイル）。
-    **例外は出ず、確率だけが静かに変わる。**
+    **例外は出ず、確率だけが静かに変わる。** 配れるのは、いまの版（v4）と、その後ろに列を足した
+    v5（推論が `jobs/serving_columns.py` で足す）だけ——**知らない版と、測るだけの版は配らない**
+    （`feature_sets.FeatureSet.placeable`）。
 
     ベースラインには掛けない。あちらが読むのは 6 列（システム・ポート・日・水平・
     日内分・目標の曜日種別）で、**v0 から v4 まで 1 つも変わっていない**。
     「特徴量の表を読むモデルだけが版に縛られる」という区別である。
     """
-    if model_feature_set != FEATURE_SET:
+    if not feature_sets.is_placeable(model_feature_set):
+        servable = "・".join(feature_sets.placeable_names())
         raise FeatureSetMismatchError(
             f"{model_version} は feature_set {model_feature_set} で当てはめたもので、"
-            f"いま作っているのは {FEATURE_SET} です"
+            f"いま作って配れるのは {servable} です"
         )

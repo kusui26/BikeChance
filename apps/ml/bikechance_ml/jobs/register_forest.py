@@ -159,7 +159,7 @@ def build_problems(artifact: lightgbm_artifact.LightGbmArtifact) -> list[str]:
     wrong = sorted(key for key, value in expected.items() if artifact.params.get(key) != value)
     problems = [f"森の作りが既定と違います: {', '.join(wrong)}"] if wrong else []
     if not chosen.placeable:
-        problems.append(f"特徴量の版 {chosen.name} は、このコードではまだ置けません")
+        problems.append(f"特徴量の版 {chosen.name} は、測るだけの版で置けません")
     return problems
 
 

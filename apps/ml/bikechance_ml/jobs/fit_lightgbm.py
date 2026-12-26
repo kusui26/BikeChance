@@ -330,7 +330,7 @@ class Request:
     compare_forests: tuple[str, ...] = ()
     #: 森の作りの差（学習の窓の調べ）。**測るだけの回だけ**
     tuning: Tuning = DEFAULT_TUNING
-    #: 特徴量の版（`features/feature_sets.py`）。**置けるのは v4 だけ**（E5 まで）
+    #: 特徴量の版（`features/feature_sets.py`）。**置けるのは v4 と v5**（推論が列を作れる版）
     feature_set: feature_sets.FeatureSet = feature_sets.V4
     #: 当てはめずに、比べる森と B0〜B3 を測るだけ（`--score-only`。Actions の照らし。E3）
     score_only: bool = False
@@ -445,14 +445,14 @@ def _writing_flags(options: argparse.Namespace) -> list[str]:
 
 
 def feature_set_of(options: argparse.Namespace) -> feature_sets.FeatureSet:
-    """特徴量の版を読む。**置けない版は、置く回で止める**（v5 は E5 で推論が列を作れるまで）。"""
+    """特徴量の版を読む。**置けない版（測るだけの v5-fl・v5-lg）は、置く回で止める。**"""
     try:
         chosen = feature_sets.feature_set(options.feature_set)
     except feature_sets.UnknownFeatureSetError as error:
         raise OptionError(str(error)) from error
     if not chosen.placeable and (options.upload or options.register):
         raise OptionError(
-            f"特徴量の版 {chosen.name} は、まだ置けません（測るだけの回で使う。"
+            f"特徴量の版 {chosen.name} は置けません（測るだけの回で使う。"
             "--upload・--register と一緒に使わない）"
         )
     return chosen
@@ -1516,7 +1516,7 @@ def _add_window(parser: argparse.ArgumentParser) -> None:
         "--feature-set",
         default=feature_sets.V4.name,
         choices=tuple(feature_sets.FEATURE_SETS),
-        help="特徴量の版（v5 は日次の表から列を足す。置けるのは v4 だけ。開発プランの D-54）",
+        help="特徴量の版（v5 は日次の表から列を足す。置けるのは v4 と v5。開発プランの D-54）",
     )
 
 

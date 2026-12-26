@@ -706,6 +706,13 @@ class Lookup:
         )
 
 
+def absent_cells(held: Lookup, cells: Iterable[tuple[str, int]]) -> tuple[tuple[str, int], ...]:
+    """`cells` のうち、**どのポートにも 1 つも無い**セル（渡した順）。空の版なら全部。"""
+    slots = np.unique(held.keys % CELLS_PER_PORT).tolist()
+    present = {(DOW_TYPE_ORDER[one // SLOTS_PER_DAY], one % SLOTS_PER_DAY) for one in slots}
+    return tuple(one for one in cells if one not in present)
+
+
 def lookup(edition: Edition | None, ports: Sequence[tuple[str, str]]) -> Lookup:
     """プロファイルを**台帳の並び**（`ports`）で引ける形にする。**渡されなければ空。**
 
