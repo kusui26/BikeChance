@@ -25,7 +25,7 @@ struct MarkerGroupingTests {
         _ system: String, _ id: String, north: Double = 0, east: Double = 0,
         bikes: Int? = 3, forecast: StationForecast? = nil
     ) -> StationCurrent {
-        let metersPerDegree = MarkerGrouping.metersPerDegree
+        let metersPerDegree = Coordinate.metersPerDegree
         let latitude = baseLatitude + north / metersPerDegree
         let longitude = baseLongitude + east / (metersPerDegree * cos(baseLatitude * .pi / 180))
         return StationCurrent(

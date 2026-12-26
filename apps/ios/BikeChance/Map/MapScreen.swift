@@ -81,7 +81,7 @@ struct MapScreen: View {
                         feed: feeds[latest.systemID],
                         attribution: attributions[latest.systemID],
                         attributionPreface: attributionPreface,
-                        intent: model.intent,
+                        intent: $model.intent,
                         arrival: forecastArrival,
                         now: now,
                         favorites: favorites
@@ -143,6 +143,8 @@ struct MapScreen: View {
                     locationButton
                     favoritesButton
                 }
+                // 「借りる／返す」が出るのに合わせて、右のボタンも一緒に動かす
+                .animation(.default, value: model.arrival)
             }
             .dynamicTypeSize(...Self.overlayTypeSizeLimit)
         }
@@ -240,20 +242,28 @@ struct MapScreen: View {
         Button {
             showsFavorites = true
         } label: {
-            Label(
-                favorites.favorites.isEmpty ? "お気に入り" : "\(favorites.favorites.count)",
-                systemImage: "star.fill"
-            )
-            .font(.footnote.weight(.medium))
-            .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.regularMaterial, in: Capsule())
+            favoritesLabel
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
         }
         .padding(.trailing, 12)
         .accessibilityLabel("お気に入り \(favorites.favorites.count) 件")
         .accessibilityShowsLargeContentViewer {
             Label("お気に入り \(favorites.favorites.count) 件", systemImage: "star.fill")
+        }
+    }
+
+    /// 星と、その横の文字（`Favorites.buttonText`）。**文字が無いときは星だけ。**
+    @ViewBuilder
+    private var favoritesLabel: some View {
+        if let text = Favorites.buttonText(
+            count: favorites.favorites.count, arrival: model.arrival)
+        {
+            Label(text, systemImage: "star.fill").labelStyle(.titleAndIcon)
+        } else {
+            Image(systemName: "star.fill")
         }
     }
 

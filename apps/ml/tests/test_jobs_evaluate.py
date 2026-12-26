@@ -23,13 +23,21 @@ import pyarrow as pa
 import pytest
 
 from bikechance_ml.api import build_app
-from bikechance_ml.features.constants import HORIZONS_MIN
-from bikechance_ml.features.grid import JST, jst_yesterday, parquet_hours
+from bikechance_ml.features.constants import HORIZONS_MIN, LOOKAHEAD_HOURS
+from bikechance_ml.features.grid import (
+    JST,
+    NOT_READY_REASON,
+    jst_date,
+    jst_yesterday,
+    parquet_hours,
+    window_ready_at,
+)
 from bikechance_ml.jobs import evaluate as evaluate_job
 from bikechance_ml.jobs import forecast_log
 from bikechance_ml.jobs.evaluate import (
     JOB_NAME,
     LIST_LIMIT,
+    LOOKBACK_HOURS,
     EmptyLog,
     EvaluatePort,
     LogFile,
@@ -552,3 +560,47 @@ def test_the_observations_cover_the_longest_horizon() -> None:
     last_target = datetime(2026, 9, 7, 23, 55, tzinfo=JST) + timedelta(minutes=max(HORIZONS_MIN))
     assert hours[-1] <= last_target.astimezone(UTC) < hours[-1] + timedelta(hours=1)
     assert parquet_path("hellocycling", hours[-1]).startswith("hellocycling/date=2026-09-07/")
+
+
+# ── 早すぎる回（W15 プランの所見 259、W16 プランの W16-02）──────────────
+def test_a_run_before_the_window_is_ready_is_skipped_without_measuring() -> None:
+    """**窓の実測が揃う前に走った回は測らず書かず `skipped`。** 前の完全な行を上書きしない。"""
+    port = full_day_port()
+    ready = window_ready_at(DAY, LOOKBACK_HOURS, LOOKAHEAD_HOURS)
+    assert evaluate_job.skip_if_not_ready(port, DAY, ready - timedelta(minutes=1)) is True
+    assert port.written == []
+    assert port.started == [JOB_NAME]
+    _, status, detail = port.finished[0]
+    assert status == "skipped"
+    assert detail == {
+        "metric_date": DAY.isoformat(),
+        "reason": NOT_READY_REASON,
+        "ready_at": ready.isoformat(),
+    }
+
+
+def test_a_run_after_the_window_is_ready_goes_on() -> None:
+    port = full_day_port()
+    ready = window_ready_at(DAY, LOOKBACK_HOURS, LOOKAHEAD_HOURS)
+    assert evaluate_job.skip_if_not_ready(port, DAY, ready) is False
+    assert port.started == [] and port.finished == []
+
+
+def test_the_late_schedule_of_12_16_would_have_been_skipped() -> None:
+    """**12/16 00:42 JST に「前日」の 12-15 を測った回**（実際は欠けたまま `ok` だった）。"""
+    port = FakePort()
+    late = datetime(2026, 12, 16, 0, 42, tzinfo=JST)
+    assert evaluate_job.skip_if_not_ready(port, jst_yesterday(late), late) is True
+
+
+def test_the_cli_skips_today_and_returns_zero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """**今日の分は必ず早すぎる。** 終了コードは 0（ワークフローを赤くしない）。"""
+    port = full_day_port()
+    _patched(monkeypatch, port)
+    today = jst_date(datetime.now(UTC))
+    assert cli(["--date", today.isoformat(), "--write"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert (printed["reason"], printed["wrote"]) == (NOT_READY_REASON, False)
+    assert port.written == []

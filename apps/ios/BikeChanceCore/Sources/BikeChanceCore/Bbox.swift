@@ -99,6 +99,33 @@ public struct Bbox: Equatable, Sendable {
         latitude >= south && latitude <= north && longitude >= west && longitude <= east
     }
 
+    /// 範囲の真ん中。
+    public var center: Coordinate {
+        Coordinate(latitude: (north + south) / 2, longitude: (east + west) / 2)
+    }
+
+    /// 見えている範囲を**いちばん少なく動かして**、点を端から離す。もう離れていれば nil。
+    ///
+    /// 選んだピンはふくらんで、上の端の近くだと欄の陰に隠れる。だから**上は広めに空ける**
+    /// （行き先の地図。D-58）。
+    ///
+    /// - Returns: 動かした後の真ん中。
+    public func centerToReveal(_ point: Coordinate) -> Coordinate? {
+        let side = lonSpan * Bbox.revealSideFraction
+        let moveNorth =
+            max(0, point.latitude - (north - latSpan * Bbox.revealTopFraction))
+            + min(0, point.latitude - (south + latSpan * Bbox.revealSideFraction))
+        let moveEast =
+            max(0, point.longitude - (east - side)) + min(0, point.longitude - (west + side))
+        guard moveNorth != 0 || moveEast != 0 else { return nil }
+        return Coordinate(
+            latitude: center.latitude + moveNorth, longitude: center.longitude + moveEast)
+    }
+
+    /// 端から離す幅（範囲の 1 辺に対する割合）。上はふくらんだピンの高さのぶん広い。
+    private static let revealTopFraction = 0.2
+    private static let revealSideFraction = 0.05
+
     /// `west,south,east,north`。`/v1/stations` のクエリに載せる形。
     public var queryValue: String {
         [west, south, east, north].map(Bbox.format).joined(separator: ",")
@@ -157,6 +184,17 @@ public struct Coordinate: Equatable, Sendable {
             west: longitude - half, south: latitude - half,
             east: longitude + half, north: latitude + half
         )
+    }
+
+    /// 緯度 1 度の長さ（m）。**近所の距離を測るだけ**なので、球の近似で足りる。
+    static let metersPerDegree = 111_320.0
+
+    /// 直線の距離（m）。**経度の縮みを補正する**（東京で経度 1 度は緯度 1 度の約 0.81 倍）。
+    public func distanceMeters(to other: Coordinate) -> Double {
+        let middle = (latitude + other.latitude) / 2 * .pi / 180
+        let dLat = (other.latitude - latitude) * Coordinate.metersPerDegree
+        let dLon = (other.longitude - longitude) * Coordinate.metersPerDegree * cos(middle)
+        return (dLat * dLat + dLon * dLon).squareRoot()
     }
 }
 

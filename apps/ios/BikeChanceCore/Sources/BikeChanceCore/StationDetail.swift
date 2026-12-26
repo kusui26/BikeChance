@@ -6,13 +6,13 @@ import Foundation
 /// テストできる形にしておかないと、「未観測を 0 と出していないか」のような、
 /// 表示義務に直結する規則を機械で守れない。
 ///
-/// 守る規則は 6 つ（CLAUDE.md §2 の 7・8、データ辞書 §2）。
+/// 守る規則は 5 つ（CLAUDE.md §2 の 7・8、データ辞書 §2）。**予測は別の欄**
+/// （`ForecastOutlook`）で、ここは観測した値と属性だけを持つ。
 ///   * **未観測は「—」。0 台と区別する**
 ///   * **鮮度を超えた値は「現在値」として出さない**
 ///   * **停止中は台数があっても借りられない**ことを言葉で添える
 ///   * **ドコモの「容量」は固定のラック数ではない**ので、**数を出さない**
 ///   * **上限なしのポートは、空き枠と容量の数の代わりに「上限なし」**（W7-05。判定はサーバー）
-///   * **予測と現在値を混ぜない。** 予測は別の欄に置き、出せなければ台数だけを出す
 public struct StationDetail: Equatable, Sendable {
     /// 値が分からないときの表示。**0 と混同させない。**
     public static let unknownValue = "—"
@@ -23,10 +23,8 @@ public struct StationDetail: Equatable, Sendable {
     public let name: String
     public let systemName: String
     public let freshness: Freshness
-    /// 借りられる／返せる。画面の一番上に大きく出す。
+    /// 借りられる／返せる。**画面のいちばん上に、小さく出す**（確率が主、台数は従。D-06・D-58）。
     public let availability: [Availability]
-    /// 到着時刻の予測（W4 の PR B）。**現在値とは別の情報**なので、欄を分ける。
-    public let forecast: ForecastState
     /// 容量・設置・座標など、観測ではない情報。
     public let facts: [Fact]
     /// クレジットの前置き。**サーバーの文言を使う**（W6-31）。PR J より前のサーバーは返さない。
@@ -34,17 +32,11 @@ public struct StationDetail: Equatable, Sendable {
     /// そのポートのデータ提供元。**表示は義務**（CC BY 4.0）。
     public let credit: String?
 
-    /// - Parameters:
-    ///   - intent: 借りたいのか返したいのか。**予測はどちらか片方だけを出す。**
-    ///   - arrival: **応答が指している到着時刻**（`StationsResponse.forecastArrival`）。
-    ///     端末の時計から計算し直さない（W4 プラン §12 の 114）。nil なら予測を出さない。
     public init(
         station: StationCurrent,
         feed: FeedStatus?,
         attribution: Attribution?,
         attributionPreface: String? = nil,
-        intent: RideIntent = .borrow,
-        arrival: Date? = nil,
         now: Date
     ) {
         let freshness = station.freshness(feed: feed, now: now)
@@ -53,13 +45,11 @@ public struct StationDetail: Equatable, Sendable {
         self.freshness = freshness
         self.availability = RideIntent.allCases.map { intent in
             Availability(
-                title: intent.verb,
+                intent: intent,
                 value: station.countText(for: intent, freshness: freshness),
                 caution: station.stopNote(for: intent)
             )
         }
-        self.forecast = ForecastState.make(
-            station: station, feed: feed, intent: intent, arrival: arrival)
         self.facts = Self.facts(station: station, feed: feed)
         self.creditPreface = attributionPreface
         self.credit = attribution?.credit
@@ -128,12 +118,23 @@ public struct StationDetail: Equatable, Sendable {
 
 /// 「借りられる」「返せる」の 1 つぶん。
 public struct Availability: Equatable, Sendable, Identifiable {
-    public let title: String
+    public let intent: RideIntent
     public let value: String
     /// 停止中などの理由。**数を出さない代わりに理由を出す。**
     public let caution: String?
 
-    public var id: String { title }
+    public var id: RideIntent { intent }
+    /// 「借りられる」「返せる」
+    public var title: String { intent.verb }
+    /// 数に添える単位。**数でないとき（「—」「上限なし」）は付けない。**
+    public var unit: String? { Int(value) == nil ? nil : "台" }
+
+    /// 読み上げ用。「借りられる 3 台」「返せる 不明、返却停止中」。**「—」は読まれない**ので言い換える。
+    public var accessibilityLabel: String {
+        let spoken = value == StationDetail.unknownValue ? "不明" : value
+        let count = [title, spoken, unit].compactMap { $0 }.joined(separator: " ")
+        return [count, caution].compactMap { $0 }.joined(separator: "、")
+    }
 }
 
 /// 観測ではない情報の 1 行。
@@ -166,13 +167,18 @@ extension StationCurrent {
     /// **上限なしのポートの空き枠は「上限なし」**（W7-05）。ただし**上の規則が先**：鮮度切れ・
     /// 返却停止・未観測なら「—」のまま（「上限なし」も、いま返せるという現在値の主張になる）。
     public func countText(for intent: RideIntent, freshness: Freshness) -> String {
-        let value = intent == .borrow ? bikes : docks
-        let enabled = intent == .borrow ? isRenting : isReturning
-        guard freshness.isPresentable, enabled != false, let value else {
+        guard let value = presentableCount(for: intent, freshness: freshness) else {
             return StationDetail.unknownValue
         }
         if intent == .returnBike && isCapacityUnbounded { return StationDetail.unboundedValue }
         return "\(value)"
+    }
+
+    /// 現在値として出してよい台数。**鮮度切れ・停止中・未観測なら nil。**
+    public func presentableCount(for intent: RideIntent, freshness: Freshness) -> Int? {
+        let enabled = intent == .borrow ? isRenting : isReturning
+        guard freshness.isPresentable, enabled != false else { return nil }
+        return intent == .borrow ? bikes : docks
     }
 
     /// 止まっている理由。**数を出さない代わりに出す。** 止まっていなければ nil。

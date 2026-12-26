@@ -54,6 +54,17 @@ public enum Arrival {
             Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
         )
     }
+
+    /// 棒の下に並べる時刻（「14:35」）。**午前・午後を付けない**——3 時間先までなので取り違えず、
+    /// 付けると 12 時間表記の端末で隣の棒の字とぶつかる。到着の時刻そのものは `clockText` が言う。
+    public static func axisText(
+        _ date: Date, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        date.formatted(
+            Date.FormatStyle(locale: locale, timeZone: timeZone)
+                .hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits)
+        )
+    }
 }
 
 /// 到着時刻の選択肢。

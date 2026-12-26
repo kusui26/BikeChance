@@ -2,238 +2,345 @@ import BikeChanceCore
 import MapKit
 import SwiftUI
 
-/// 目的地を決める（開発プラン §9.2）。**地点を探して、その最寄りポートを選ぶ**の 2 段。
+/// 行き先を選ぶ（開発プランの D-58）。**いちばん上に検索の欄、その下に地図。**
 ///
-/// **ポートの名前だけで探させない。** 利用者が知っているのは「行き先」であって
-/// ポート名ではない（「C1-92.エステムプラザ愛宕虎ノ門レジデンス」を覚えている人はいない）。
+/// **判断は `DestinationModel` に置いてある。** ここは並べるだけで、「出発と同じ事業者のポートだけを
+/// 出す」「いちばん近いポートを選んでおく」「選んだものを取り直しで変えない」といった規則は
+/// `BikeChanceCore` 側でテストしている。
 ///
-/// **同じ事業者のポートだけを出す。** 行程は 1 系統で完結する（W4-21）ので、
-/// 別事業者のポートを選べてしまうと、選んだあとで断られることになる。
+/// **ポートの名前だけで探させない。** 利用者が知っているのは「行き先」であってポート名ではない
+/// （「C1-92.エステムプラザ愛宕虎ノ門レジデンス」を覚えている人はいない）。場所を検索するか、
+/// 地図で場所を見て選ぶ。
 ///
-/// **位置情報は送らない。** 地点の座標は矩形に丸めてから `/v1/stations` に渡る
-/// （`V1Client` が量子化する。CLAUDE.md §5）。
+/// **決めるのは下のボタンだけ。** ピンや行の押し間違いでは決まらない。
+///
+/// **iOS 26 の `.searchable` は使わない。** 検索の欄が画面の下の端に付き、上に置いた説明の行が
+/// 入力の欄に見えた（12/22 の利用者の指摘）。
+///
+/// **位置情報は送らない。** 地図の範囲も、検索した場所のまわりも、`V1Client` が格子に丸めてから
+/// 送る（CLAUDE.md §5）。検索の文字は Apple の地図のサービスにだけ送られる。
 struct DestinationPicker: View {
-    /// 出発ポート。**系統と、探す中心**をここから取る。
-    let origin: StationCurrent
-    let client: V1Client
     let now: Date
     /// 選ばれたポートを返して閉じる。
     let choose: (StationCurrent) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var completer = SearchCompleter()
-    @State private var place: MKMapItem?
-    @State private var candidates: [StationCurrent] = []
-    /// 候補の応答のフィード。**鮮度の閾値はここにある**（渡さないと古い値も現在値に見える）。
-    @State private var feeds: [FeedStatus] = []
-    @State private var status: Status = .idle
+    @State private var model: DestinationModel
+    /// 地図の範囲のポート（地図の画面と同じ取り方・同じ URL）。
+    @State private var stations: StationsModel
+    @State private var completer = PlaceCompleter()
+    @State private var camera: MapCameraPosition
+    /// いま見えている範囲。一覧で選んだピンが見えていなければ、地図を戻す。
+    @State private var visible: Bbox?
+    @State private var draft = SearchDraft()
+    @State private var lookup: Task<Void, Never>?
+    /// 直前の探し方。**失敗したときに、同じ場所をもう一度探す。**
+    @State private var lastSearch: PlaceSearch?
+    @State private var showsCredits = false
+    @State private var panelHeight: CGFloat = 0
+    @FocusState private var isTyping: Bool
 
-    private enum Status: Equatable {
-        case idle
-        case searching
-        case failed(String)
+    /// 頃合いなら取り直すための刻み（`MapScreen` と同じ考え方）。
+    private static let tickSeconds = 30
+    /// ポートを 1 つ選んだときの、下の欄の高さ（pt。標準の字）。
+    private static let chosenPanelHeight: CGFloat = 176
+
+    /// 地図の下に空ける高さ。**ピンを押して下の欄が伸びても変えない**——変えると、範囲を収めようとして
+    /// 地図がずれ、押したピンが検索の欄に隠れた。
+    private var mapBottomInset: CGFloat { max(Self.chosenPanelHeight, panelHeight) }
+
+    init(
+        origin: StationCurrent, client: V1Client, now: Date,
+        choose: @escaping (StationCurrent) -> Void
+    ) {
+        self.now = now
+        self.choose = choose
+        _model = State(initialValue: DestinationModel(origin: origin, client: client))
+        _stations = State(initialValue: StationsModel(client: client))
+        _camera = State(
+            initialValue: Self.camera(
+                on: .init(
+                    center: origin.coordinate, spanDegrees: DestinationModel.minimumSpanDegrees)))
     }
-
-    /// 地点の周りを探す矩形の 1 辺（度）。**約 2.2 km 四方。**
-    ///
-    /// 代替候補の半径（400 m）より十分広く取る——目的地のすぐそばにポートが無いことは
-    /// 珍しくない。広げすぎると件数の上限（1,000 件）に当たるので、`Bbox` の
-    /// 要求上限（0.1 度）よりは十分小さくしてある。
-    private static let searchSpanDegrees = 0.02
-    /// 出す候補の数。**5 件**——多いと選べず、少ないと「近くに無い」に見える。
-    private static let candidateLimit = 5
 
     var body: some View {
         NavigationStack {
-            List {
-                if let place {
-                    placeSection(place)
-                } else {
-                    suggestionSection
+            mapAndPanel
+                .overlay { if isTyping && !draft.showsSuggestions { typingShade } }
+                .overlay { if draft.showsSuggestions { suggestions } }
+                .safeAreaInset(edge: .top, spacing: 0) { searchField }
+                .navigationTitle("どこへ行きますか")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("閉じる") { dismiss() }
+                    }
                 }
-            }
-            .searchable(text: $query, prompt: "目的地を検索")
-            .onChange(of: query) { _, text in
-                completer.update(query: text, around: origin.coordinate)
-                if text.isEmpty { place = nil }
-            }
-            .navigationTitle("どこへ行きますか")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
-                }
-            }
+        }
+        .sheet(isPresented: $showsCredits) { CreditsScreen() }
+        .onChange(of: isTyping) { if isTyping { draft.beginEditing() } }
+        .onChange(of: draft.text) { textChanged() }
+        .onChange(of: stations.state) { _, state in model.apply(state) }
+        .task { await refreshWhileOpen() }
+        .onDisappear { lookup?.cancel() }
+    }
+
+    /// 開いたまま置かれても、台数を古いままにしない（地図の画面と同じ間隔）。
+    private func refreshWhileOpen() async {
+        while !Task.isCancelled {
+            stations.refreshIfDue()
+            try? await Task.sleep(for: .seconds(Self.tickSeconds))
         }
     }
 
-    /// 検索の候補。**`MKLocalSearchCompleter` は打つたびに返る**ので、そのまま並べる。
-    @ViewBuilder
-    private var suggestionSection: some View {
-        if completer.suggestions.isEmpty {
-            Section {
-                Text(query.isEmpty ? "駅名・施設名・住所で探せます。" : "見つかりませんでした。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+    /// 地図と、その上の案内と、下の欄。**キーボードが出ても動かさない**（下の欄はキーボードに隠れる）。
+    private var mapAndPanel: some View {
+        map
+            .safeAreaPadding(.bottom, mapBottomInset)
+            .overlay(alignment: .top) {
+                if let notice = model.mapNotice {
+                    MapBanner(icon: notice.icon, text: notice.text, tone: notice.tone)
+                        .dynamicTypeSize(...MapScreen.overlayTypeSizeLimit)
+                }
             }
+            .overlay(alignment: .bottom) {
+                panel
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { panelHeight = $0 }
+                    // 読み上げは、検索の欄 → 下の欄 → 数十のピンの順
+                    .accessibilitySortPriority(1)
+            }
+            .ignoresSafeArea(.keyboard)
+    }
+
+    private var suggestions: some View {
+        PlaceSuggestions(completer: completer) { find(PlaceSearch($0)) }
+    }
+
+    // **上下の欄の字は AX1 で止める**（`MapScreen.overlayTypeSizeLimit`。地図を残す）
+    private var searchField: some View {
+        PlaceSearchField(
+            text: $draft.text, isTyping: $isTyping, submit: submit, clear: clearSearch
+        )
+        .dynamicTypeSize(...MapScreen.overlayTypeSizeLimit)
+        .accessibilitySortPriority(2)
+    }
+
+    private var panel: some View {
+        DestinationPanel(
+            model: model, now: now, pick: pick,
+            decide: { port in
+                choose(port)
+                dismiss()
+            },
+            retry: { if let lastSearch { find(lastSearch) } },
+            showCredits: { showsCredits = true }
+        )
+        .dynamicTypeSize(...MapScreen.overlayTypeSizeLimit)
+    }
+
+    /// 打ち始める前に、地図を 1 段暗くする。**押すと入力をやめる**（そのままピンを押し間違えない）。
+    private var typingShade: some View {
+        Color.black.opacity(0.12)
+            .ignoresSafeArea()
+            .onTapGesture { isTyping = false }
+            .accessibilityElement()
+            .accessibilityLabel("検索をやめる")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    // MARK: - 地図
+
+    private var map: some View {
+        Map(position: $camera, selection: selection) {
+            originMark
+            if let place = model.place {
+                Marker(
+                    place.name, systemImage: "star.fill",
+                    coordinate: CLLocationCoordinate2D(place.coordinate)
+                )
+                .tint(.indigo)
+            }
+            ForEach(model.pins) { port in
+                Marker(
+                    port.name ?? "（名称未取得）", systemImage: RideIntent.returnBike.symbolName,
+                    coordinate: CLLocationCoordinate2D(port.coordinate)
+                )
+                .tint(port.returnNow(feed: model.feed, now: now).color)
+                .tag(port.id)
+            }
+        }
+        .mapControls { MapCompass() }
+        // 動かしている最中ではなく、止まったときだけ問い合わせる（開発プラン §9.1）
+        .onMapCameraChange(frequency: .onEnd) { context in
+            let area = Bbox(region: context.region)
+            visible = area
+            stations.viewportChanged(to: area)
+        }
+    }
+
+    /// 出発ポート。**選べないので、ピンとは別の形にする。**
+    private var originMark: some MapContent {
+        Annotation(
+            model.origin.name ?? "出発",
+            coordinate: CLLocationCoordinate2D(model.origin.coordinate), anchor: .bottom
+        ) {
+            OriginMark().accessibilityLabel("出発のポート")
+        }
+        .annotationTitles(.hidden)
+    }
+
+    private var selection: Binding<String?> {
+        Binding(
+            get: { model.selected?.id },
+            set: { id in
+                model.select(id: id)
+                if id != nil { revealSelected() }
+            })
+    }
+
+    /// 一覧の行が押された。**ピンが見えていなければ、見える所まで地図を動かす。**
+    private func pick(_ port: StationCurrent) {
+        model.select(id: port.id)
+        let isVisible = visible?.contains(latitude: port.latitude, longitude: port.longitude)
+        if isVisible == false { move(to: model.focus(on: port)) } else { revealSelected() }
+    }
+
+    /// 選んだピンが欄の陰に入るなら、地図を少しだけ寄せる（縮尺は変えない）。
+    private func revealSelected() {
+        guard let visible, let port = model.selected,
+            let center = visible.centerToReveal(port.coordinate)
+        else { return }
+        withAnimation {
+            camera = .region(
+                MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(center),
+                    span: MKCoordinateSpan(
+                        latitudeDelta: visible.latSpan, longitudeDelta: visible.lonSpan)))
+        }
+    }
+
+    private func move(to focus: DestinationModel.Focus) {
+        withAnimation { camera = Self.camera(on: focus) }
+    }
+
+    private static func camera(on focus: DestinationModel.Focus) -> MapCameraPosition {
+        .region(
+            MKCoordinateRegion(
+                center: CLLocationCoordinate2D(focus.center),
+                span: MKCoordinateSpan(
+                    latitudeDelta: focus.spanDegrees, longitudeDelta: focus.spanDegrees)))
+    }
+
+    // MARK: - 検索
+
+    /// 欄の文字が変わった。**全部消したら、検索もやめる**（空の欄の下に、前の場所の一覧を残さない。
+    /// 調べている途中のものも止める——あとから答えが届いて、消した場所が戻ってくる）。
+    private func textChanged() {
+        draft.textChanged()
+        completer.update(query: draft.query, around: model.origin.coordinate)
+        guard draft.query.isEmpty else { return }
+        lookup?.cancel()
+        model.clearSearch()
+    }
+
+    /// 検索のキー。**打った文字に合う候補があれば先頭を、まだ無ければ打った文字で探す。**
+    private func submit() {
+        guard draft.showsSuggestions else { return }
+        if let best = completer.best(for: draft.query) {
+            find(PlaceSearch(best))
         } else {
-            Section("行き先") {
-                ForEach(completer.suggestions, id: \.self) { suggestion in
-                    Button {
-                        Task { await resolve(suggestion) }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(suggestion.title).font(.body)
-                            if !suggestion.subtitle.isEmpty {
-                                Text(suggestion.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
+            find(PlaceSearch(text: draft.query, around: model.origin.coordinate))
         }
     }
 
-    /// 選んだ地点の最寄りポート。**近い順**（`MarkerSelection.closest`）。
-    @ViewBuilder
-    private func placeSection(_ place: MKMapItem) -> some View {
-        Section {
-            LabeledContent(place.name ?? "選んだ場所") {
-                Button("変更") { self.place = nil }
-            }
-        }
-        switch status {
-        case .searching:
-            Section { ProgressView().frame(maxWidth: .infinity) }
-        case .failed(let message):
-            Section {
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-        case .idle:
-            if candidates.isEmpty {
-                Section {
-                    Text("この場所の近くに、\(origin.systemID) のポートが見つかりませんでした。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                Section("近くのポート") {
-                    ForEach(candidates) { station in
-                        Button {
-                            choose(station)
-                            dismiss()
-                        } label: {
-                            candidateRow(station)
-                        }
-                        .buttonStyle(.plain)
-                        // **出発と同じポートは選ばせない**（選んでも 400 になる）
-                        .disabled(station.id == origin.id)
-                        .opacity(station.id == origin.id ? 0.4 : 1)
-                    }
-                }
-            }
+    /// 場所を調べ、地図をそこへ動かし、近いポートを並べる。**名前は先に欄へ入れる**ので、
+    /// 押した瞬間に候補の一覧が閉じる。
+    private func find(_ search: PlaceSearch) {
+        lookup?.cancel()
+        lastSearch = search
+        isTyping = false
+        draft.settle(on: search.name)
+        model.locate(name: search.name)
+        lookup = Task {
+            let answer = await search.answer()
+            guard !Task.isCancelled else { return }
+            await show(answer, for: search.name)
         }
     }
 
-    private func candidateRow(_ station: StationCurrent) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(station.name ?? "（名称未取得）").font(.body)
-            // **いまの空きと観測時刻。** 確率は行程を調べたあとに出る（ここではまだ時刻が
-            // 決まっていない）。実測値には観測時刻を添える（W6-32、所見 196）
-            Text(station.currentLine(for: .returnBike, feed: feed(for: station), now: now))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func feed(for station: StationCurrent) -> FeedStatus? {
-        feeds.first { $0.systemID == station.systemID }
-    }
-
-    /// 候補を 1 つ選んだ。**地点を引いてから、その周りのポートを引く。**
-    private func resolve(_ suggestion: MKLocalSearchCompletion) async {
-        status = .searching
-        do {
-            let search = MKLocalSearch(request: MKLocalSearch.Request(completion: suggestion))
-            let found = try await search.start()
-            guard let item = found.mapItems.first else {
-                status = .failed("場所を特定できませんでした。")
-                return
-            }
-            place = item
-            await loadPorts(around: item.location.coordinate)
-        } catch {
-            status = .failed("場所を検索できませんでした。")
+    private func show(_ answer: PlaceSearch.Answer, for name: String) async {
+        switch answer {
+        case .notFound:
+            model.locatingFailed(name: name, message: DestinationModel.placeNotFoundText)
+        case .failed:
+            model.locatingFailed(name: name, message: DestinationModel.lookupFailedText)
+        case .found(let coordinate):
+            move(
+                to: .init(
+                    center: coordinate, spanDegrees: DestinationModel.minimumSpanDegrees))
+            await model.search(around: .init(name: name, coordinate: coordinate))
+            if !Task.isCancelled, let focus = model.focusAfterSearch { move(to: focus) }
         }
     }
 
-    private func loadPorts(around coordinate: CLLocationCoordinate2D) async {
-        let center = Coordinate(
-            latitude: coordinate.latitude, longitude: coordinate.longitude)
-        do {
-            let response = try await client.stations(
-                in: center.square(spanDegrees: Self.searchSpanDegrees),
-                system: origin.systemID
-            )
-            feeds = response.feeds
-            candidates = MarkerSelection.closest(
-                response.stations, to: center, limit: Self.candidateLimit)
-            status = .idle
-        } catch let error as V1Error {
-            status = .failed(error.message)
-        } catch {
-            status = .failed("ポートを取得できませんでした。")
+    private func clearSearch() {
+        lookup?.cancel()
+        draft.clear()
+        model.clearSearch()
+        isTyping = true
+    }
+}
+
+/// 出発ポートの印（黒い札）。**明るい地図でも暗い地図でも沈まない**よう、字と地を入れ替える。
+private struct OriginMark: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Label("出発", systemImage: RideIntent.borrow.symbolName)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Color(.systemBackground))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.85), in: Capsule())
+            Image(systemName: "triangle.fill")
+                .font(.system(size: 7))
+                .rotationEffect(.degrees(180))
+                .foregroundStyle(Color.primary.opacity(0.85))
+                .offset(y: -1)
+        }
+        // まわりのピンは字の大きさで育たない。札だけが育つと、近くのピンを覆う
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+extension DestinationModel.MapNotice {
+    /// 地図の画面の案内（`StatusBanner`）と同じ絵と色。
+    var icon: String {
+        switch self {
+        case .zoomIn: "plus.magnifyingglass"
+        case .noPorts: "parkingsign"
+        case .failed: "wifi.exclamationmark"
+        }
+    }
+
+    var tone: Color {
+        if case .failed = self { return .red }
+        return .secondary
+    }
+}
+
+extension ReturnNow {
+    /// ピンと説明の色。**確率の帯の色とは別の話**（この画面には確率を出さない）。
+    var color: Color {
+        switch self {
+        case .available: .green
+        case .unavailable: .red
+        case .unknown: .gray
         }
     }
 }
 
-/// `MKLocalSearchCompleter` の薄い包み。**打つたびに候補が入れ替わる。**
-///
-/// `MKLocalSearchCompleterDelegate` は `NSObject` を要求するので、`@Observable` の
-/// 値型にはできない。**変わるのは候補の配列だけ**なので、そこだけを公開する。
-@MainActor
-@Observable
-final class SearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
-    private(set) var suggestions: [MKLocalSearchCompletion] = []
-    private let completer = MKLocalSearchCompleter()
-
-    override init() {
-        super.init()
-        completer.delegate = self
-        // **住所と目印だけ**。「クエリ」（＝『近くのカフェ』のような検索語）は、
-        // 座標が 1 点に定まらないので目的地にならない
-        completer.resultTypes = [.address, .pointOfInterest]
-    }
-
-    /// 探す範囲を出発ポートの周りに寄せる。**遠くの同名の駅を上に出さない。**
-    func update(query: String, around origin: Coordinate) {
-        guard !query.isEmpty else {
-            suggestions = []
-            return
-        }
-        completer.region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(
-                latitude: origin.latitude, longitude: origin.longitude),
-            span: MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
-        )
-        completer.queryFragment = query
-    }
-
-    // **`MKLocalSearchCompleterDelegate` の呼び出しは主スレッドに来る**（MapKit が
-    // そう注釈している）。`nonisolated` にして `Task { @MainActor }` で渡し直すと、
-    // `MKLocalSearchCompletion` が `Sendable` でないぶん境界をまたげない
-    func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
-        suggestions = completer.results
-    }
-
-    func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
-        // **理由は出さない。** 打っている途中の失敗は毎回起きうる（通信・打ち間違い）
-        suggestions = []
+extension CLLocationCoordinate2D {
+    init(_ point: Coordinate) {
+        self.init(latitude: point.latitude, longitude: point.longitude)
     }
 }
