@@ -148,7 +148,8 @@ struct StationDetailScreen: View {
         }
     }
 
-    /// ここから行程を調べる（W5 の PR G）。**見通しのすぐ下に置く**——可能性を見た人が次にすること。
+    /// 次にすること：ここから行程を調べる（W5 の PR G）、公式アプリへ進む（D-60）。
+    /// **見通しのすぐ下に置く**——可能性を見た人が次にすること。
     ///
     /// **出発ポートはこのポート。** 到着は次の画面で探す——利用者が知っているのは
     /// 「行き先」であってポート名ではない（`DestinationPicker`）。
@@ -169,7 +170,14 @@ struct StationDetailScreen: View {
                         .foregroundStyle(.tint)
                 }
             }
+            if let row = officialAppRow { OfficialAppLink(row: row) }
         }
+    }
+
+    /// 公式アプリへ進む行（D-60）。詳細の応答が届くまでと、行き先が返らないときは出さない。
+    private var officialAppRow: OfficialAppRow? {
+        guard case .loaded(let response) = loader.state else { return nil }
+        return OfficialAppRow(app: response.officialApp)
     }
 
     // MARK: - ふだんの傾向（iOS-5）
