@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { GRID_INTERVAL_MIN, INFER_CRON, SYSTEMS, SYSTEM_IDS } from "@bikechance/shared";
+import {
+  GRID_INTERVAL_MIN,
+  INFER_CRON,
+  SYSTEMS,
+  SYSTEM_IDS,
+  dayType,
+  dowType,
+} from "@bikechance/shared";
 import {
   REFERENCE_AFTER_S,
   SUPPORT_FAQ,
@@ -86,6 +93,14 @@ describe("サポートの文は、動いている作りと一致する", () => {
     expect(text).toContain(
       "予測も出しません（HELLO CYCLING は約 16 分、NOLL（ドコモ・バイクシェア）は約 5 分止まったとき）",
     );
+  });
+
+  it("年末年始とお盆は、「ふだんの傾向」の種別でも日曜・祝日と同じ", () => {
+    expect(allText()).toContain("年末年始とお盆は、日曜・祝日と同じに扱います");
+    const kinds = ["2026-12-29", "2027-01-02", "2027-08-13", "2027-08-16"].map((date) =>
+      dowType(dayType(date, new Set())),
+    );
+    expect(new Set(kinds)).toEqual(new Set(["sun_holiday"]));
   });
 
   it("**冒頭は配り方を書かない**（審査の前にも後にも読まれる。W12-02）", () => {

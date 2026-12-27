@@ -112,7 +112,7 @@ class CompositeArtifact:
 
     @property
     def feature_set(self) -> str:
-        """**LightGBM の部品の版。** 森がすべての列を読むので、配信の版と一致しなければ配らない。"""
+        """**LightGBM の部品の版。** 森がすべての列を読むので、推論が列を作れない版は配らない。"""
         return self.lightgbm.feature_set
 
     @property

@@ -185,6 +185,18 @@ def test_grow_checks_the_forest_and_keeps_the_importance() -> None:
 # ── 指定（W6 の PR F）─────────────────────────────────────────
 BASE: Final[list[str]] = ["--from", "2026-09-07", "--to", "2026-09-09"]
 
+#: 置く回の書き出し（**登録の本文の封筒と、照らすファイル**。E3）。
+PLACING_FILES: Final[tuple[str, ...]] = (
+    "--registration",
+    "r.json",
+    "--out",
+    "a.json.gz",
+    "--gates",
+    "g.json.gz",
+    "--card",
+    "c.md",
+)
+
 
 def _request(*extra: str) -> fit.Request:
     return fit.request_of(fit._arguments([*BASE, *extra]))
@@ -217,6 +229,12 @@ def test_the_window_can_be_counted_back_from_the_last_day() -> None:
         pytest.param(
             [*BASE, "--candidates", "50:0.15,100:0.15", "--upload"], id="2 つから選ばずに置く"
         ),
+        pytest.param([*BASE, "--registration", "r.json"], id="照らすファイル無しで封筒"),
+        pytest.param(
+            [*BASE, *PLACING_FILES, "--candidates", "50:0.15,100:0.15"],
+            id="2 つから選ばずに封筒",
+        ),
+        pytest.param([*BASE, *PLACING_FILES, "--seed", "7"], id="作りを変えて封筒"),
         pytest.param([*BASE, "--label", "Rehearsal"], id="印に大文字"),
         pytest.param([*BASE, "--label", "re-hearsal"], id="印にハイフン"),
         pytest.param([*BASE, "--label", ""], id="空の印"),
@@ -227,9 +245,6 @@ def test_the_window_can_be_counted_back_from_the_last_day() -> None:
         pytest.param([*BASE, "--compare-forests", "composite-v1-20261115"], id="森でない版"),
         pytest.param(
             [*BASE, "--compare-forests", "lgbm-v1-20261005,lgbm-v1-20261005"], id="比べる森が重なる"
-        ),
-        pytest.param(
-            [*BASE, "--compare-forests", "lgbm-v1-20261005", "--local", "x"], id="比べる森を手元で"
         ),
     ],
 )
@@ -395,6 +410,7 @@ def test_the_artifact_records_the_chosen_pair() -> None:
     assert artifact.params["num_boost_round"] == CANDIDATE.trees
     assert artifact.params["learning_rate"] == CANDIDATE.learning_rate
     assert artifact.train_days == (DAYS[0].isoformat(),)
+    assert fit.ADDED_MONOTONE_PARAM not in artifact.params, "v4 に足した列は無い（v4 の森は同じ）"
 
 
 # ── 登録に残るもの ────────────────────────────────────────────
@@ -933,6 +949,36 @@ def test_without_a_choice_only_the_report_is_written(
     assert "**選んでいない**" in (tmp_path / "r.md").read_text(encoding="utf-8")
 
 
+def test_the_card_states_the_build() -> None:
+    """**カードに作りの行**（葉の数と、版の決まりで効いた足した列の単調制約。E3）。"""
+    fitted = _fitted(1.0, 1.0, 1.0)
+    assert fit._build_row(fitted) == "| 作り | 葉 127 |", "v4 には足した列が無い"
+    v5 = replace(fitted, feature_set=feature_sets.FEATURE_SETS["v5"])
+    assert fit._build_row(v5) == "| 作り | 葉 127・足した列の単調制約なし |"
+    measured = replace(v5, tuning=fit.Tuning(added_monotone=True))
+    assert fit._build_row(measured) == (
+        "| 作り | 葉 127・足した列の単調制約あり・測るだけの作り：足した列の単調制約あり |"
+    )
+    assert "| 作り | 葉 127 |" in fit.render_card(fitted, _chosen(fitted))
+
+
+def test_the_card_names_the_day_types_of_the_evaluation() -> None:
+    """**検証日の曜日種別は、検証の行から書く**（7 日の窓は土日祝を含む。D-56）。"""
+    outcome = _fitted(1.0, 1.0, 1.0).outcome
+    present = [one for one in outcome.by_dow_type if one.n > 0]
+    assert present
+
+    def relabeled(cut: str) -> list[harness.SliceScores]:
+        return [replace(one, slice=replace(one.slice, cut=cut)) for one in present]
+
+    weekdays = replace(outcome, by_dow_type=tuple(relabeled("weekday")))
+    assert fit._eval_days_limit(weekdays).startswith("- **検証日は平日だけ**（1 日）")
+    mixed = replace(outcome, by_dow_type=(*relabeled("sun_holiday"), *relabeled("weekday")))
+    assert fit._eval_days_limit(mixed) == (
+        "- **検証日は 1 日**（平日・日祝）。曜日種別ごとの当たり方は報告書の表で見る"
+    )
+
+
 def test_the_gate_table_file_is_gzip_json() -> None:
     """**`models` バケットは gzip しか受けない**（0027）。表も gzip した JSON で置く。"""
     chosen = _chosen(_fitted(1.0, 1.0, 1.0))
@@ -1114,6 +1160,8 @@ W12: Final[list[str]] = ["--to", "2026-11-19", "--train-days", "28", "--eval-day
 EXTRA: Final[tuple[date, ...]] = (date(2026, 9, 8), date(2026, 9, 20), date(2026, 9, 21))
 OLD: Final[str] = "lgbm-v1-old"
 COMPARED: Final[str] = f"{fit.COMPARED_PREFIX} {OLD}"
+#: 比べる森の成果物。**中身の版の名前は、登録した版と同じ**（置いてある森はそう作られる）
+OLD_ARTIFACT: Final[lightgbm_artifact.LightGbmArtifact] = replace(ARTIFACT, model_version=OLD)
 
 
 def _requested(argv: list[str]) -> fit.Request:
@@ -1260,11 +1308,57 @@ def _models(kind: str = registry.LIGHTGBM_KIND, body: bytes | None = None) -> _M
 
 def test_a_compared_forest_is_read_like_the_serving_side() -> None:
     """**登録簿で引き、成果物を照合して読む**。列の名前は「森 版」。"""
-    loaded = fit.load_compared(_models(body=lightgbm_artifact.to_bytes(ARTIFACT)), (OLD,))
+    body = lightgbm_artifact.to_bytes(OLD_ARTIFACT)
+    loaded = fit.load_compared(_models(body=body), (OLD,))
     assert list(loaded) == [COMPARED]
     assert set(loaded[COMPARED].forests) == set(ARTIFACT.forests)
     assert loaded[COMPARED].feature_set == feature_sets.V4, "森が見る列の並びも持ち帰る"
+    assert loaded[COMPARED].model_version == OLD
+    assert loaded[COMPARED].artifact_sha256 == hashlib.sha256(body).hexdigest(), "門の表に焼く"
     assert fit.load_compared(_models(), ()) == {}, "頼まれなければ何も読まない"
+
+
+def _mirrored(root: Path, artifact: lightgbm_artifact.LightGbmArtifact, version: str) -> Path:
+    """写し（`--local`）に、森の成果物を `analysis/mirror.py` と同じ並びで置く。"""
+    target = root / registry.local_artifact(version)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(lightgbm_artifact.to_bytes(artifact))
+    return root
+
+
+def test_a_compared_forest_is_read_from_the_mirror_without_storage(tmp_path: Path) -> None:
+    """**`--local` の回は写しの成果物を読む**（Colab に Storage は無い。E3）。登録簿は引かない。"""
+    root = _mirrored(tmp_path, OLD_ARTIFACT, OLD)
+    loaded = fit.load_compared(None, (OLD,), root)
+    assert set(loaded[COMPARED].forests) == set(ARTIFACT.forests)
+    assert loaded[COMPARED].model_version == OLD
+    path = root / "models" / "lightgbm" / f"{OLD}.json.gz"
+    assert loaded[COMPARED].artifact_sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("written", "error"),
+    [
+        pytest.param(None, fit.CompareForestError, id="写しに無い"),
+        pytest.param(ARTIFACT, fit.CompareForestError, id="中身が別の版"),
+        pytest.param(
+            replace(OLD_ARTIFACT, feature_set="v0"), fit.CompareForestError, id="知らない版"
+        ),
+    ],
+)
+def test_a_mirrored_forest_that_cannot_be_compared_is_refused(
+    tmp_path: Path, written: lightgbm_artifact.LightGbmArtifact | None, error: type[Exception]
+) -> None:
+    """**別の森で測らない。** 写しに無い・中身の版が違う・読めないなら、当てはめる前に止まる。"""
+    root = tmp_path if written is None else _mirrored(tmp_path, written, OLD)
+    with pytest.raises(error):
+        fit.load_compared(None, (OLD,), root)
+
+
+def test_a_compared_forest_needs_storage_or_a_mirror() -> None:
+    """**どちらも無ければ止める**（どこから読むかを黙って決めない）。"""
+    with pytest.raises(fit.StorageRequiredError):
+        fit.load_compared(None, (OLD,))
 
 
 @pytest.mark.parametrize(
@@ -1276,9 +1370,14 @@ def test_a_compared_forest_is_read_like_the_serving_side() -> None:
         ),
         pytest.param(_models(body=None), fit.CompareForestError, id="成果物が無い"),
         pytest.param(
-            _models(body=lightgbm_artifact.to_bytes(replace(ARTIFACT, feature_set="v0"))),
+            _models(body=lightgbm_artifact.to_bytes(replace(OLD_ARTIFACT, feature_set="v0"))),
             fit.CompareForestError,
             id="特徴量の版が違う",
+        ),
+        pytest.param(
+            _models(body=lightgbm_artifact.to_bytes(ARTIFACT)),
+            fit.CompareForestError,
+            id="中身が別の版",
         ),
     ],
 )

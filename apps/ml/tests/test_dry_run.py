@@ -237,11 +237,23 @@ def test_a_clean_run_passes_and_keeps_only_the_summary() -> None:
         (_ok_body(predicted=0), 200, "予測 0"),
         (_ok_body(rss_mb=1_600), 200, "rss_mb 1600"),
         (_ok_body(rss_mb=None), 200, "rss_mb None"),
+        (_ok_body(added={"reason": "no_long_profile"}), 200, "no_long_profile"),
     ],
 )
 def test_failures_are_named(body: Mapping[str, object], status: int, words: str) -> None:
     problems = dry_run.problems_of(_results(body, status), VERSION)
     assert problems and all(words in one for one in problems)
+
+
+def test_the_added_columns_are_kept_in_the_summary() -> None:
+    """**足す列の記録（v5）は要約に残し、作れていれば合格。** 欄の無い版（v4）には何も見ない。"""
+    made = {"families": ["fl", "lg"], "reason": None}
+    results = _results(_ok_body(added=made, composite={"route": "gated"}))
+    assert dry_run.problems_of(results, VERSION) == []
+    assert (results[0].summary["added"], results[0].summary["composite"]) == (
+        made,
+        {"route": "gated"},
+    )
 
 
 def test_a_different_version_in_the_answer_fails() -> None:

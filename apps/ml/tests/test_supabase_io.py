@@ -429,6 +429,19 @@ def test_no_shadow_is_none() -> None:
     assert io.shadow_model() is None
 
 
+def test_the_metrics_of_a_version_are_read_by_name() -> None:
+    """**`--score-only` が照らす `metrics` は、版を名指しした 1 行**（E3）。無ければ None。"""
+    metrics = {"n_eval": 12, "gates": {"sha256": "a" * 64}}
+    io, seen = io_with(lambda request: json_response([{"metrics": metrics}]))
+    assert io.model_metrics("lgbm-v1-20261220") == metrics
+    request = seen[0]
+    assert request.url.path == "/rest/v1/model_versions"
+    assert request.url.params["select"] == "metrics"
+    assert request.url.params["model_version"] == "eq.lgbm-v1-20261220"
+    empty, _ = io_with(lambda request: json_response([]))
+    assert empty.model_metrics("lgbm-v1-x") is None
+
+
 # ── Range 要求（W6 の PR D）──────────────────────────────────
 PROFILE: str = "profiles/date=2026-09-26/profile.parquet"
 

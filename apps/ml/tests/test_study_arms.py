@@ -292,7 +292,15 @@ def test_the_rerun_has_exactly_the_arguments_of_a0() -> None:
 
 def test_the_v4_arms_keep_their_stage_one_arguments() -> None:
     """**段 1〜3 の腕の引数は変わらない**（列・つまみの旗は v5 の腕にだけ付く）。"""
-    added = {"--feature-set", "--no-added-monotone", "--recency-half-life", "--num-leaves"}
+    added = {
+        "--feature-set",
+        "--added-monotone",
+        "--no-added-monotone",
+        "--recency-half-life",
+        "--num-leaves",
+        "--compare-forests",
+        "--registration",
+    }
     for label in (*arms.STAGES["1"], *arms.STAGES["2"], *arms.STAGES["3"]):
         run = arms.run_of(label)
         argv = arms.fit_argv(run, LOCAL, arms.paths_of(RUNS, run))
@@ -302,12 +310,16 @@ def test_the_v4_arms_keep_their_stage_one_arguments() -> None:
 
 @pytest.mark.parametrize(
     ("arm", "feature_set", "monotone"),
-    [("FL", "v5-fl", True), ("LG", "v5-lg", True), ("FLG", "v5", True), ("FLG-", "v5", False)],
+    [("FL", "v5-fl", True), ("LG", "v5-lg", None), ("FLG", "v5", True), ("FLG-", "v5", False)],
 )
 def test_stage_f_arms_add_columns_to_the_a0_rows(
-    arm: str, feature_set: str, monotone: bool
+    arm: str, feature_set: str, monotone: bool | None
 ) -> None:
-    """**段 F は行を A0 のまま**、列だけを足す（FLG− は足した単調制約を外す）。"""
+    """**段 F は行を A0 のまま**、列だけを足す（FLG− は足した単調制約を外す）。
+
+    **測ったときの作りを明示する**——v5 の決まりが「外す」に変わっても（段 F の判定）、FLG は
+    付けたまま測り直せる。LG は FL の族が無いので、付ける列が無い（`None`）。
+    """
     run = arms.run_of(f"F1/{arm}")
     request = _request(run)
     assert request.feature_set.name == feature_set
@@ -343,19 +355,43 @@ def test_stage_g_arms_change_one_knob_on_all_days_with_v5(
         recency,
         leaves,
     )
-    assert tuning.added_monotone and tuning.thin is None and not tuning.col_wise
+    assert tuning.added_monotone is True, "段 G は足した単調制約を付けて測った（明示する）"
+    assert tuning.thin is None and not tuning.col_wise
     assert [one.spec for one in request.candidates] == [candidate]
     assert request.days == _request(arms.run_of("F1/A1")).days
     assert request.extra_days == ()
 
 
-@pytest.mark.parametrize(("arm", "feature_set"), [("G1-FL", "v5-fl"), ("G1-LG", "v5-lg")])
-def test_the_q7_arms_follow_the_family_chosen_in_stage_f(arm: str, feature_set: str) -> None:
+@pytest.mark.parametrize(
+    ("arm", "feature_set", "monotone"), [("G1-FL", "v5-fl", True), ("G1-LG", "v5-lg", None)]
+)
+def test_the_q7_arms_follow_the_family_chosen_in_stage_f(
+    arm: str, feature_set: str, monotone: bool | None
+) -> None:
     """**段 F が FLG 以外を選んだら、Q7 はその族の G1 で見る**（§15.2）。"""
     request = _request(arms.run_of(f"F2/{arm}"))
     assert request.feature_set.name == feature_set
-    assert request.tuning == fit.DEFAULT_TUNING
+    assert request.tuning == fit.Tuning(added_monotone=monotone)
     assert request.days == _request(arms.run_of("F2/A1")).days
+
+
+@pytest.mark.parametrize(("arm", "candidate"), [("G4-", "100:0.15"), ("G1-", "70:0.15")])
+def test_the_decided_arms_use_the_rule_of_v5(arm: str, candidate: str) -> None:
+    """**段 F・G の規則で決めた作り**（FLG・足した単調制約は外す・全日の行。計画の §13）。
+
+    旗は付けない——**版の決まりのまま**なので、置く回でも通る（`refuse_tuning_when_placing`）。
+    G4− は入賞の森（100 本）、G1− は層 2 で 100 本の効きを分ける腕（70 本。§21.7）。
+    """
+    run = arms.run_of(f"P/{arm}")
+    argv = arms.fit_argv(run, LOCAL, arms.paths_of(RUNS, run))
+    assert "--added-monotone" not in argv and "--no-added-monotone" not in argv
+    request = _request(run)
+    assert request.feature_set.name == "v5"
+    assert request.tuning == fit.DEFAULT_TUNING
+    assert request.tuning.resolved(request.feature_set).added_monotone is False
+    assert [one.spec for one in request.candidates] == [candidate]
+    assert request.days == _request(arms.run_of("P/A1")).days
+    assert request.extra_days == ()
 
 
 def test_the_g4_trees_are_the_planned_budget() -> None:
@@ -405,22 +441,52 @@ def test_the_v4_arms_require_only_the_baseline_dailies() -> None:
 
 
 # ── 置く回（P。§18.1）──────────────────────────────────────────
-def test_the_placing_run_also_writes_the_gates_and_the_card() -> None:
-    """**置く回は門の表とモデルカードも書く**（手元の Mac で照らして置く）。段の回は書かない。"""
-    run = arms.run_of(f"{arms.PLACING_FOLD}/G1")
+def test_the_placing_run_also_writes_the_gates_the_card_and_the_registration() -> None:
+    """**置く回は門の表・モデルカード・登録の本文も書く**（手元の Mac で照らして置く。E3）。
+
+    段の回と、置く窓のほかの腕は書かない。
+    """
+    run = arms.run_of(f"{arms.PLACING_FOLD}/{arms.PLACING_ARM}")
     paths = arms.paths_of(RUNS, run)
     argv = arms.fit_argv(run, LOCAL, paths)
     assert argv[argv.index("--gates") + 1] == str(paths.gates)
     assert argv[argv.index("--card") + 1] == str(paths.card)
-    assert arms.required_outputs(run) == (*arms.REQUIRED_OUTPUTS, "gates.json.gz", "card.md")
+    assert argv[argv.index("--registration") + 1] == str(paths.registration)
+    assert arms.required_outputs(run) == (
+        *arms.REQUIRED_OUTPUTS,
+        "gates.json.gz",
+        "card.md",
+        "registration.json",
+    )
     request = _request(run)
     assert request.chosen is not None and not request.upload
+    assert request.outputs.registration == str(paths.registration)
     split = split_days(request.days, request.eval_days, request.purge_days)
     assert (split.fit[0], split.fit[-1], len(split.fit)) == (
         _d("2026-09-08"),
         _d("2026-12-20"),
         104,
     )
-    study = arms.run_of("F1/G1")
-    assert "--gates" not in arms.fit_argv(study, LOCAL, arms.paths_of(RUNS, study))
-    assert arms.required_outputs(study) == arms.REQUIRED_OUTPUTS
+    for label in ("F1/G1", f"{arms.PLACING_FOLD}/G1"):
+        study = arms.run_of(label)
+        argv = arms.fit_argv(study, LOCAL, arms.paths_of(RUNS, study))
+        assert not {"--gates", "--card", "--registration"} & set(argv), label
+        assert arms.required_outputs(study) == arms.REQUIRED_OUTPUTS, label
+
+
+@pytest.mark.parametrize(("label", "compared"), [("P/G4-", True), ("P/A0", True), ("F1/G1", False)])
+def test_the_placing_rows_measure_the_forest_in_service(label: str, compared: bool) -> None:
+    """**置く窓の回は、いまの森を同じ検証の行で測る**（写しの成果物から。D-51・層 2）。
+
+    段の回は測らない（段 1〜G の引数は変えない）。測る回は、写しに森の成果物が要る。
+    """
+    run = arms.run_of(label)
+    argv = arms.fit_argv(run, LOCAL, arms.paths_of(RUNS, run))
+    forest = f"models/lightgbm/{arms.PRODUCTION_FOREST}.json.gz"
+    if compared:
+        assert argv[argv.index("--compare-forests") + 1] == arms.PRODUCTION_FOREST
+        assert forest in arms.required_paths(run)
+        assert _request(run).compare_forests == (arms.PRODUCTION_FOREST,)
+    else:
+        assert "--compare-forests" not in argv
+        assert forest not in arms.required_paths(run)

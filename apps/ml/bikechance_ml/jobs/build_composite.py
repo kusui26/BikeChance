@@ -376,7 +376,7 @@ def _card_header(made: Made) -> str:
             f"- 作った時刻：{artifact.created_at}（書式 {artifact.format_version}、"
             f"{len(made.body):,} バイト、SHA-256 `{composite.sha256_of(made.body)}`）",
             f"- 特徴量の版：{artifact.feature_set}"
-            "（**森が全部の列を読むので、配信の版と一致しなければ配らない**）",
+            "（**森が全部の列を読むので、推論が列を作れない版は配らない**）",
             f"- 学習日（和集合）：{days_text(artifact.train_days)}"
             f"（{len(artifact.train_days)} 日）。**鮮度の警報は B3 の最終学習日で鳴る**（W6-08）",
             f"- LightGBM の最終学習日：{artifact.lightgbm_last_day}（警報では見ない。§5.12）",
