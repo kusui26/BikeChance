@@ -17,6 +17,8 @@ const RootLayout = ({ children }: { children: ReactNode }) => (
         lineHeight: 1.7,
         color: "#1a1a1a",
         background: "#fafafa",
+        // 出典の長い URL が、狭い画面で横にはみ出さないようにする
+        overflowWrap: "anywhere",
       }}
     >
       {children}

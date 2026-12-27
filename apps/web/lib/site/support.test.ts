@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { GRID_INTERVAL_MIN, INFER_CRON, SYSTEMS, SYSTEM_IDS } from "@bikechance/shared";
+import {
+  GRID_INTERVAL_MIN,
+  INFER_CRON,
+  SYSTEMS,
+  SYSTEM_IDS,
+  dayType,
+  dowType,
+} from "@bikechance/shared";
 import {
   REFERENCE_AFTER_S,
   SUPPORT_FAQ,
@@ -38,11 +45,11 @@ describe("サポートの文の部品（W10-07）", () => {
     expect(joinJa("ドコモ・バイクシェア", "が")).toBe("ドコモ・バイクシェアが");
   });
 
-  it("事業者の名前は共有の定義から（「HELLO CYCLING とドコモ・バイクシェア」）", () => {
+  it("事業者の名前は共有の定義から（「HELLO CYCLING と NOLL（ドコモ・バイクシェア）」）", () => {
     for (const id of SYSTEM_IDS) {
       expect(SYSTEM_NAMES_TEXT).toContain(SYSTEMS[id].display_name);
     }
-    expect(SYSTEM_NAMES_TEXT).toBe("HELLO CYCLING とドコモ・バイクシェア");
+    expect(SYSTEM_NAMES_TEXT).toBe("HELLO CYCLING と NOLL（ドコモ・バイクシェア）");
   });
 });
 
@@ -50,7 +57,9 @@ describe("サポートの文は、動いている作りと一致する", () => {
   it("取得の間隔と、事業者ごとの更新の周期を書く", () => {
     const text = allText();
     expect(text).toContain("データを約 1 分ごとに取りに行っています");
-    expect(text).toContain("HELLO CYCLING が約 5 分ごと、ドコモ・バイクシェアが約 80 秒ごとに更新");
+    expect(text).toContain(
+      "HELLO CYCLING が約 5 分ごと、NOLL（ドコモ・バイクシェア）が約 80 秒ごとに更新",
+    );
   });
 
   it("予測の周期と水平（5 分先から 3 時間先までの 10 の時点）", () => {
@@ -77,10 +86,21 @@ describe("サポートの文は、動いている作りと一致する", () => {
     expect(allText()).toContain("10 分を超えて止まっているあいだに作った予測");
   });
 
-  it("表示の刻みと上限（5% 刻み・99% まで）と、予測を出さなくなる 15 分", () => {
+  it("表示の刻みと上限（5% 刻み・99% まで）と、事業者ごとの、予測を出さなくなる時間", () => {
     const text = allText();
     expect(text).toContain("表示は 5% 刻みで、99% までにしています");
-    expect(text).toContain("15 分を超えて止まると、予測は出しません");
+    // 画面は、事業者の更新が `stale_after_s`（960 秒・303 秒）を超えると、予測を出さない
+    expect(text).toContain(
+      "予測も出しません（HELLO CYCLING は約 16 分、NOLL（ドコモ・バイクシェア）は約 5 分止まったとき）",
+    );
+  });
+
+  it("年末年始とお盆は、「ふだんの傾向」の種別でも日曜・祝日と同じ", () => {
+    expect(allText()).toContain("年末年始とお盆は、日曜・祝日と同じに扱います");
+    const kinds = ["2026-12-29", "2027-01-02", "2027-08-13", "2027-08-16"].map((date) =>
+      dowType(dayType(date, new Set())),
+    );
+    expect(new Set(kinds)).toEqual(new Set(["sun_holiday"]));
   });
 
   it("**冒頭は配り方を書かない**（審査の前にも後にも読まれる。W12-02）", () => {
