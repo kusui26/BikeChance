@@ -365,6 +365,9 @@ public struct StationDetailResponse: Decodable, Equatable, Sendable {
     /// ふだんの傾向（W9-05）。**まだ写していない・版が古いポートは nil**。
     /// **W9 の PR B より前のサーバーは返さない**ので省略可にする（返らなければ欄に「まだ出せない」）。
     public let trend: StationTrend?
+    /// 公式アプリへの行き先（D-60）。**版 1.2 より前のサーバーは返さない**ので省略可にする
+    /// （返らなければ行を出さない）。
+    public let officialApp: OfficialApp?
     /// **そのポートのシステムだけ。** 地図と違い 1 系統しか関係しない。
     public let feeds: [FeedStatus]
     /// CC BY 4.0「改変して利用する場合」の前置き（開発プラン §3.7）。**クレジットの前に出す。**
@@ -379,6 +382,7 @@ public struct StationDetailResponse: Decodable, Equatable, Sendable {
         case station
         case forecastCurve = "forecast_curve"
         case trend
+        case officialApp = "official_app"
         case feeds
         case attributionPreface = "attribution_preface"
         case attribution

@@ -147,9 +147,8 @@ extension TrendHeatmap.Row {
     /// 1 日ぶん。**日付が読めなければ行ごと落とす**（形の崩れた日を別の日として描かない）。
     init?(day: TrendDay, intent: RideIntent, now: Date) {
         guard let start = TrendHeatmap.day(of: day.date) else { return nil }
-        let weekday = TrendHeatmap.calendar.component(.weekday, from: start)
         let kind = TrendHeatmap.kind(dowType: day.dowType)
-        let weekdayText = TrendHeatmap.weekdayText(weekday: weekday, kind: kind)
+        let weekdayText = TrendHeatmap.weekdayText(start, kind: kind)
         let label = "\(TrendHeatmap.fullDateText(start))（\(weekdayText)）"
         let values = intent == .borrow ? day.bike : day.dock
         let cells = values.prefix(TrendHeatmap.hoursPerDay).enumerated().map { hour, value in
@@ -226,11 +225,23 @@ extension TrendHeatmap {
         }
     }
 
-    /// 「火・祝」。**祝日は「日曜祝日の種別で、日曜でない日」**（土曜の祝日も「土・祝」）。
-    static func weekdayText(weekday: Int, kind: DayKind) -> String {
+    /// 「火・祝」「水・休」。**印は「日曜祝日の種別で、日曜でない日」に付ける**（土曜の祝日も「土・祝」）。
+    /// サーバーの種別は年末年始とお盆も含むので、**国民の祝日ではない日は「休」と書く。**
+    static func weekdayText(_ start: Date, kind: DayKind) -> String {
+        let weekday = calendar.component(.weekday, from: start)
         let name = weekdayNames[(weekday - 1) % weekdayNames.count]
-        let isHoliday = kind == .sundayOrHoliday && weekday != sunday
-        return isHoliday ? "\(name)・祝" : name
+        guard kind == .sundayOrHoliday, weekday != sunday else { return name }
+        return "\(name)・\(isSeasonalBreak(start) ? "休" : "祝")"
+    }
+
+    /// 年末年始（12/29〜1/3）とお盆（8/13〜16）。**元日は祝日なので除く。**
+    /// 期間はサーバーの暦の規則（`packages/shared` の `calendar.ts`）と同じ。
+    static func isSeasonalBreak(_ date: Date) -> Bool {
+        let parts = calendar.dateComponents([.month, .day], from: date)
+        switch (parts.month ?? 0, parts.day ?? 0) {
+        case (12, 29...31), (1, 2...3), (8, 13...16): return true
+        default: return false
+        }
     }
 
     /// 読み上げの要約：「11月4日（水）、ほぼ大丈夫 10〜17時台、余裕を持って 9時台・18〜19時台、…」。
