@@ -23,11 +23,12 @@ from bikechance_ml.baselines.artifact import to_bytes as baseline_to_bytes
 from bikechance_ml.features.constants import FEATURE_SET
 from bikechance_ml.features.schema import PROFILE_COLUMNS
 from bikechance_ml.models import artifact as lightgbm_artifact
-from bikechance_ml.models import composite, registry
+from bikechance_ml.models import composite, matrix, registry
 from bikechance_ml.models.predictor import BaselinePredictor, Prediction
 from tests import composite_fixture
 from tests.test_infer import ARTIFACT as BASELINE
 from tests.test_model_artifact import ARTIFACT as LGBM_ARTIFACT
+from tests.test_v5_paths import FOREST_V5
 
 
 @dataclass
@@ -152,6 +153,31 @@ def test_lightgbm_refuses_a_different_feature_set() -> None:
 def test_lightgbm_accepts_the_matching_feature_set() -> None:
     port = _lightgbm_port(feature_set=FEATURE_SET)
     assert registry.load(port, registry.named(port, LGBM_ARTIFACT.model_version)) is not None
+
+
+def test_a_v5_forest_can_be_served() -> None:
+    """**v5 の森は配れる**（推論が v5 の列を足せる。D-54）。版の列の並びごと読む。"""
+    port = _single_forest_port(FOREST_V5)
+    loaded = registry.load(port, registry.named(port, FOREST_V5.model_version))
+    assert (loaded.feature_set, registry.reads_added(loaded)) == ("v5", True)
+    assert registry.reads_profile(loaded), "v5 の森は `prof_*` も読む"
+
+
+@pytest.mark.parametrize("name", ["v5-fl", "v5-lg"])
+def test_a_measuring_forest_is_not_served(name: str) -> None:
+    """**測るだけの版の森は配らない**——列の並びが版と合っていても（段 F の腕。D-54）。"""
+    columns = matrix.columns_for(name)
+    port = _single_forest_port(replace(FOREST_V5, feature_set=name, columns=columns))
+    with pytest.raises(registry.FeatureSetMismatchError, match="v4・v5"):
+        registry.load(port, registry.named(port, FOREST_V5.model_version))
+
+
+def _single_forest_port(forest: lightgbm_artifact.LightGbmArtifact) -> FakePort:
+    row = _registered(forest.model_version, registry.LIGHTGBM_KIND, forest.feature_set, "candidate")
+    return FakePort(
+        rows={row.model_version: row},
+        bodies={row.artifact_path: lightgbm_artifact.to_bytes(forest)},
+    )
 
 
 def test_the_baseline_is_not_bound_to_the_feature_set() -> None:
@@ -443,6 +469,20 @@ def test_a_composite_is_bound_to_the_feature_set() -> None:
     port = _composite_port(forest_feature_set="v3")
     with pytest.raises(registry.FeatureSetMismatchError):
         registry.load(port, registry.named(port, composite_fixture.VERSION))
+
+
+def test_only_a_v5_forest_reads_the_added_columns() -> None:
+    """**足す列を読むのは v5 の森だけ。** 合成器は、森を歩く形のときだけ読む（全セル B3 は除く）。
+    知らない種類は「読む」とみなす（`reads_profile` と同じく、分からないときは配らない側）。"""
+    v4, v5 = composite_fixture.build(), composite_fixture.build()
+    v5 = replace(v5, lightgbm=replace(v5.lightgbm, feature_set="v5"))
+    assert registry.reads_added(BaselinePredictor(artifact=BASELINE)) is False
+    assert registry.reads_added(lightgbm_artifact.to_predictor(LGBM_ARTIFACT)) is False
+    assert registry.reads_added(lightgbm_artifact.to_predictor(FOREST_V5)) is True
+    assert registry.reads_added(composite.to_predictor(v4)) is False
+    assert registry.reads_added(composite.to_predictor(v5)) is True
+    assert registry.reads_added(composite.to_predictor(v5).b3_only()) is False
+    assert registry.reads_added(_Unknown()) is True
 
 
 def test_a_composite_reads_the_profile_only_while_it_walks_the_forest() -> None:

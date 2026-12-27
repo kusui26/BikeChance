@@ -531,6 +531,17 @@ class SupabaseIo:
         fields = as_dict(response.json(), "register_model_version")
         return as_str(field(fields, "model_version", "register"), "model_version")
 
+    def model_metrics(self, model_version: str) -> dict[str, object] | None:
+        """その版の `metrics`（`--score-only` が測り直しと照らす。E3）。**無ければ None。**"""
+        rows = self._rows(
+            "/rest/v1/model_versions",
+            {"select": "metrics", "model_version": f"eq.{model_version}", "limit": "1"},
+            "model_versions",
+        )
+        if not rows:
+            return None
+        return as_dict(field(as_dict(rows[0], "model_versions"), "metrics", "model"), "metrics")
+
     def promoted_at(self, model_version: str) -> datetime | None:
         """その版を active にした時刻（0038 の `promoted_at`）。**無ければ None。**"""
         rows = self._rows(

@@ -97,11 +97,35 @@ struct TrendHeatmapTests {
     }
 
     @Test("**祝日の印は「日曜祝日の種別で、日曜でない日」**（土曜の祝日は「土・祝」）")
-    func holidayMarks() {
-        #expect(TrendHeatmap.weekdayText(weekday: 3, kind: .sundayOrHoliday) == "火・祝")
-        #expect(TrendHeatmap.weekdayText(weekday: 7, kind: .sundayOrHoliday) == "土・祝")
-        #expect(TrendHeatmap.weekdayText(weekday: 1, kind: .sundayOrHoliday) == "日")
-        #expect(TrendHeatmap.weekdayText(weekday: 7, kind: .saturday) == "土")
+    func holidayMarks() throws {
+        #expect(try Self.weekdayText("2026-11-03", .sundayOrHoliday) == "火・祝")
+        #expect(try Self.weekdayText("2025-05-03", .sundayOrHoliday) == "土・祝")
+        #expect(try Self.weekdayText("2026-11-08", .sundayOrHoliday) == "日")
+        #expect(try Self.weekdayText("2026-11-07", .saturday) == "土")
+    }
+
+    @Test("**年末年始とお盆は「休」**（国民の祝日ではない）。元日は「祝」、日曜には付けない")
+    func seasonalBreakMarks() throws {
+        let days = [
+            "2026-12-28", "2026-12-29", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
+            "2027-01-11", "2026-08-11", "2026-08-13", "2026-08-16", "2026-08-17",
+        ]
+        let texts = try days.map { try Self.weekdayText($0, .sundayOrHoliday) }
+        #expect(
+            texts == [
+                "月・祝", "火・休", "木・休", "金・祝", "土・休", "日",
+                "月・祝", "火・祝", "木・休", "日", "月・祝",
+            ])
+    }
+
+    /// 印は、サーバーが「日曜祝日」と言った日にだけ付く（12/28 が平日なら付かない）。
+    @Test("平日の種別なら、年末でも印を付けない")
+    func weekdayHasNoMark() throws {
+        #expect(try Self.weekdayText("2026-12-30", .weekday) == "水")
+    }
+
+    private static func weekdayText(_ day: String, _ kind: TrendHeatmap.DayKind) throws -> String {
+        TrendHeatmap.weekdayText(try #require(TrendHeatmap.day(of: day)), kind: kind)
     }
 
     @Test("**知らない曜日種別は平日として読む**（応答ごと読めなくしない）")

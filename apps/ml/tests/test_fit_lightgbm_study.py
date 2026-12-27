@@ -73,6 +73,8 @@ def test_a_local_only_run_reads_no_secret(tmp_path: Path, monkeypatch: pytest.Mo
     [
         ((), False),
         (("--upload",), True),
+        # 比べる森も写しから読む（Colab の置く回。E3）
+        (("--compare-forests", "lgbm-v1-20261205"), False),
     ],
 )
 def test_storage_is_opened_only_when_needed(extra: tuple[str, ...], needed: bool) -> None:
@@ -243,10 +245,12 @@ def test_a_local_run_writes_the_predictions_and_the_memory_trace(
         "purge": [DAYS[-2].isoformat()],
         "evaluate": [DAYS[-1].isoformat()],
     }
+    # v4 には足した列が無い：単調制約は「無し」ではなく「付ける列が無い」（None）
     assert facts["tuning"] == {
         "seed": 5,
         "col_wise": False,
-        "added_monotone": True,
+        "added_monotone": None,
+        "added_monotone_explicit": False,
         "recency_half_life_days": None,
         "num_leaves": None,
         "thin": None,

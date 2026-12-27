@@ -72,6 +72,9 @@ SUMMARY_KEYS: Final[tuple[str, ...]] = (
     "model_load_ms",
     "rss_mb",
     "profile_date",
+    # 合成器の行き先（`gated`・`b3_only`）と、v5 の森のために足した列の記録（D-54）
+    "composite",
+    "added",
     "error",
 )
 
@@ -98,13 +101,13 @@ class DryRun:
     summary: Mapping[str, object]
 
     def problems(self, model_version: str) -> list[str]:
-        """合格でない理由。**HTTP・状態・版・予測の数・メモリ**の 5 つを見る。"""
+        """合格でない理由。**HTTP・状態・版・予測の数・メモリ・足す列**の 6 つを見る。"""
         found = [f"HTTP {self.http_status}"] if self.http_status != HTTP_OK else []
         if self.summary.get("status") != DRY_RUN_STATUS:
             found.append(f"status {self.summary.get('status')}")
         if self.summary.get("model_version") != model_version:
             found.append(f"版 {self.summary.get('model_version')}")
-        found += _count_problems(self.summary)
+        found += _count_problems(self.summary) + _added_problems(self.summary)
         return [f"{self.system_id} の {self.attempt} 回目：{one}" for one in found]
 
 
@@ -114,6 +117,15 @@ def _count_problems(summary: Mapping[str, object]) -> list[str]:
     if not isinstance(rss_mb, int) or rss_mb >= RSS_LIMIT_MB:
         found.append(f"rss_mb {rss_mb}（{RSS_LIMIT_MB} 未満が合格）")
     return found
+
+
+def _added_problems(summary: Mapping[str, object]) -> list[str]:
+    """**足す列（v5）を作れなかった試し打ちは、合格にしない。** 合成器は全セル B3 で応答するので、
+    予測の数もメモリも合格に見える——森を 1 行も歩かずに「試した」ことになる。足す列の無い版には
+    欄が無く、何も見ない。"""
+    added = summary.get("added")
+    reason = added.get("reason") if isinstance(added, Mapping) else None
+    return [] if reason is None else [f"足す列を作れず、森を歩いていない（{reason}）"]
 
 
 def position_s(now: datetime) -> float:

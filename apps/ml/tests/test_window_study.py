@@ -15,10 +15,13 @@ from typing import IO
 import pyarrow.parquet as pq
 import pytest
 
+from bikechance_ml.analysis import study_arms, study_notebook
 from bikechance_ml.analysis import study_compare as compare
-from bikechance_ml.analysis import study_notebook
 from bikechance_ml.analysis import window_study as study
 from bikechance_ml.analysis.study_arms import (
+    PLACING_ARM,
+    PLACING_FOLD,
+    PRODUCTION_FOREST,
     REQUIRED_OUTPUTS,
     Run,
     paths_of,
@@ -309,6 +312,9 @@ def test_the_notebook_keeps_the_locked_versions_and_reuses_a_good_copy() -> None
     )
     assert text.count("uv run --frozen python -m") == 5
     assert "uv run python" not in text
+    install = study_notebook._install_cell()
+    assert install.rstrip().endswith("{ git status --short; exit 1; }"), "手を入れた clone で止める"
+    assert 'test -z "$(git status --porcelain)"' in install
     data = study_notebook._data_cell()
     assert data.index("manifest.json ] &&") < data.index("cp -r") < data.rindex("mirror verify")
 
@@ -440,27 +446,34 @@ def test_no_rerun_without_both_runs(tmp_path: Path) -> None:
 
 
 # ── 写した成果物の確かめ ──────────────────────────────────────
-PLACED: Run = run_of("P/G1")
+PLACED: Run = run_of(f"{PLACING_FOLD}/{PLACING_ARM}")
+#: 置く回が書くファイル（森・予測・報告書に、門の表・カード・登録の本文。E3）
+PLACED_OUTPUTS: tuple[str, ...] = (
+    *REQUIRED_OUTPUTS,
+    "gates.json.gz",
+    "card.md",
+    "registration.json",
+)
 
 
 def test_verify_reads_the_copies_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """**Drive に写したファイルを読み直し、`done.json` の SHA-256 と照らす。** 置く回は門の表と
-    カードも要る（無ければ落ちた回）。
+    """**Drive に写したファイルを読み直し、`done.json` の SHA-256 と照らす。** 置く回は門の表・
+    カード・登録の本文も要る（無ければ落ちた回）。
     """
     settings = _settings(tmp_path)
     _inputs(settings.local, PLACED)
-    outputs = (*REQUIRED_OUTPUTS, "gates.json.gz", "card.md")
-    monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit(outputs=outputs))
+    monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit(outputs=PLACED_OUTPUTS))
     assert study.run_one(PLACED, settings, MACHINE).startswith("済み")
-    argv = ["verify", "--runs", str(settings.out), "--only", "P/G1"]
+    argv = ["verify", "--runs", str(settings.out), "--only", PLACED.label]
     assert study.run(argv) == 0
     shown = capsys.readouterr().out
-    assert "P/G1\tgates.json.gz\t" in shown and "\t一致" in shown
-    (paths_of(settings.out, PLACED).root / "card.md").write_bytes(b"changed")
+    assert f"{PLACED.label}\tgates.json.gz\t" in shown and "\t一致" in shown
+    assert f"{PLACED.label}\tregistration.json\t" in shown
+    (paths_of(settings.out, PLACED).root / "registration.json").write_bytes(b"changed")
     assert study.run(argv) == 1
-    assert "card.md" in capsys.readouterr().out.split("**違う**")[0].splitlines()[-1]
+    assert "registration.json" in capsys.readouterr().out.split("**違う**")[0].splitlines()[-1]
 
 
 def test_verify_fails_without_the_gates_or_a_finished_run(
@@ -471,8 +484,16 @@ def test_verify_fails_without_the_gates_or_a_finished_run(
     monkeypatch.setattr(measure_fit, "spawn_and_watch", FakeFit())
     assert study.run_one(PLACED, settings, MACHINE).startswith("落ちた（終了コード 0")
     failed = json.loads(paths_of(settings.out, PLACED).failed.read_text(encoding="utf-8"))
-    assert "gates.json.gz" in failed["reason"]
-    assert study.run(["verify", "--runs", str(settings.out), "--only", "P/G1"]) == 1
+    assert "gates.json.gz" in failed["reason"] and "registration.json" in failed["reason"]
+    assert study.run(["verify", "--runs", str(settings.out), "--only", PLACED.label]) == 1
+
+
+def test_a_placing_run_needs_the_forest_in_service_in_the_copy(tmp_path: Path) -> None:
+    """**写しに、いまの森の成果物が無ければ走らせない**（同じ検証の行で測れない。D-51）。"""
+    settings = _settings(tmp_path)
+    _inputs(settings.local, PLACED)
+    (settings.local / f"models/lightgbm/{PRODUCTION_FOREST}.json.gz").unlink()
+    assert "models/lightgbm" in "".join(study_arms.missing_inputs(PLACED, settings.local))
 
 
 # ── ノート（段 F・G と置く回）───────────────────────────────
@@ -492,21 +513,25 @@ def test_the_placing_notebook_fits_the_placing_runs_and_hashes_the_copies(tmp_pa
     """**4 のセルで置く回を当てはめ、5 のセルで書いたファイルの SHA-256 を出す**（付録 B）。"""
     target = tmp_path / "placing.ipynb"
     argv = ["placing-notebook", "--sha", SHA, "--repo", REPO, "--drive-dir", "study/261219"]
-    assert study.run([*argv, "--only", "P/G1,P/FLG", "--write", str(target)]) == 0
+    assert study.run([*argv, "--only", "P/G4-,P/FLG-", "--write", str(target)]) == 0
     document = json.loads(target.read_text(encoding="utf-8"))
     cells = ["".join(cell["source"]) for cell in document["cells"]]
     assert len(cells) == 6
-    assert "--only P/G1,P/FLG" in cells[4] and '--out "$DRIVE/placing"' in cells[4]
-    assert 'verify --runs "$DRIVE/placing" --only P/G1,P/FLG' in cells[5]
-    assert "placing/P/G1/report.md" in cells[5]
-    assert "置く森：**P/G1**" in cells[0] and "P/FLG" in cells[0]
+    assert "--only P/G4-,P/FLG-" in cells[4] and '--out "$DRIVE/placing"' in cells[4]
+    assert 'verify --runs "$DRIVE/placing" --only P/G4-,P/FLG-' in cells[5]
+    assert "placing/P/G4-/report.md" in cells[5]
+    assert "置く森：**P/G4-**" in cells[0] and "P/FLG-" in cells[0]
+    assert PRODUCTION_FOREST in cells[0] and "登録の本文" in cells[0]
     text = "".join(cells).upper()
     for secret in ("SUPABASE", "SERVICE_ROLE", "ODPT", "TOKEN", "SECRET", "--UPLOAD", "--REGISTER"):
         assert secret not in text
 
 
-@pytest.mark.parametrize("labels", [(), ("F1/G1",), ("P/G1", "F1/G1")])
+@pytest.mark.parametrize(
+    "labels", [(), ("F1/G1",), ("P/G4-", "F1/G1"), ("P/G1",), ("P/FLG-", "P/G4-")]
+)
 def test_the_placing_notebook_takes_only_placing_runs(labels: tuple[str, ...]) -> None:
+    """**置く窓の回だけ、最初は置く森**（登録の本文を書くのはそれだけ）。"""
     runs = tuple(run_of(label) for label in labels)
     with pytest.raises(study_notebook.NotebookError):
         study_notebook.placing_notebook(SHA, REPO, "x", runs)
