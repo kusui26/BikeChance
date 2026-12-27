@@ -53,7 +53,7 @@ const footnote = (note: Footnote, clock: (at: Date) => string): string | null =>
 const monthDay = (day: CalendarDay): string => `${MONTHS[day.month - 1] ?? ""} ${day.day}`;
 
 const weekday = (row: TrendRow): string =>
-  `${WEEKDAYS[row.date.weekday] ?? ""}${row.is_holiday ? " (holiday)" : ""}`;
+  `${WEEKDAYS[row.date.weekday] ?? ""}${row.off_mark === null ? "" : " (holiday)"}`;
 
 const shortDate = (row: TrendRow): string => (row.days_ahead === 0 ? "Today" : monthDay(row.date));
 

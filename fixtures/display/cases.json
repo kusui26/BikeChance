@@ -895,6 +895,38 @@
       "now": "2026-11-12T00:17:30.000Z"
     },
     {
+      "name": "年末年始の平日（国民の祝日ではない）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 1, "date"],
+          "value": "2026-12-30"
+        },
+        {
+          "path": ["trend", "days", 1, "dow_type"],
+          "value": "sun_holiday"
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
+      "name": "元日（年末年始の中の祝日）",
+      "response": "station_detail_trend",
+      "patches": [
+        {
+          "path": ["trend", "days", 1, "date"],
+          "value": "2027-01-01"
+        },
+        {
+          "path": ["trend", "days", 1, "dow_type"],
+          "value": "sun_holiday"
+        }
+      ],
+      "intent": "borrow",
+      "now": "2026-11-12T00:17:30.000Z"
+    },
+    {
       "name": "丸めの境目",
       "response": "station_detail_trend",
       "patches": [

@@ -4,7 +4,7 @@
  * **予測ではない。** いまの台数を見ない過去 4 週の統計なので、版の日付と「予測ではない」を必ず添える。
  * 色の段と丸めは地図と同じ。**出せない時間は null**（0% と読ませない）。時刻は日本時間で数える。
  */
-import type { StationDetailResponse } from "@bikechance/shared";
+import { isNewYear, isObon, type StationDetailResponse } from "@bikechance/shared";
 import { bandOf, percentOf, type Band, type Intent } from "./chance";
 import { dayKey, hourOf } from "./clock";
 
@@ -30,10 +30,13 @@ export type CalendarDay = {
   readonly weekday: number;
 };
 
+/** 日曜でない休みの日の印。**年末年始とお盆は、国民の祝日ではない**（元日は祝日）。 */
+export type OffMark = "holiday" | "seasonal_break";
+
 export type TrendRow = {
   readonly date: CalendarDay;
   readonly kind: DayKind;
-  readonly is_holiday: boolean;
+  readonly off_mark: OffMark | null;
   /** 今日が 0、明日が 1。 */
   readonly days_ahead: number;
   readonly cells: readonly TrendCell[];
@@ -84,6 +87,14 @@ const kindOf = (dow_type: TrendDay["dow_type"]): DayKind => {
   return dow_type === "sun_holiday" ? "sunday_or_holiday" : "weekday";
 };
 
+/** 印は「日曜祝日の種別で、日曜でない日」に付ける。元日は、年末年始の中でも祝日。 */
+const offMark = (date: CalendarDay, kind: DayKind): OffMark | null => {
+  if (kind !== "sunday_or_holiday" || date.weekday === SUNDAY) return null;
+  const is_new_years_day = date.month === 1 && date.day === 1;
+  const is_break = isNewYear(date.key) || isObon(date.key);
+  return is_break && !is_new_years_day ? "seasonal_break" : "holiday";
+};
+
 const cellOf = (probability: number | null, hour: number, start: number, now: Date): TrendCell => {
   const percent = probability === null ? null : percentOf(probability);
   return {
@@ -103,7 +114,7 @@ const rowOf = (day: TrendDay, intent: Intent, now: Date): TrendRow | null => {
   return {
     date,
     kind,
-    is_holiday: kind === "sunday_or_holiday" && date.weekday !== SUNDAY,
+    off_mark: offMark(date, kind),
     days_ahead: Math.round((startOf(date) - startOf(today)) / MS_PER_DAY),
     cells: values.map((value, hour) => cellOf(value, hour, startOf(date), now)),
   };

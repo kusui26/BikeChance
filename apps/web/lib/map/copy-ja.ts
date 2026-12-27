@@ -5,7 +5,7 @@
 import type { Band, Intent } from "./chance";
 import type { Copy } from "./copy";
 import type { Footnote } from "./outlook";
-import type { CalendarDay, TrendRow, TrendRun } from "./trend";
+import type { CalendarDay, OffMark, TrendRow, TrendRun } from "./trend";
 
 const VERB: Readonly<Record<Intent, string>> = { borrow: "借りられる", return: "返せる" };
 const BAND: Readonly<Record<Band, string>> = {
@@ -29,8 +29,11 @@ const footnote = (note: Footnote, clock: (at: Date) => string): string | null =>
 
 const monthDay = (day: CalendarDay): string => `${day.month}月${day.day}日`;
 
+/** サーバーの種別は年末年始とお盆も「日曜祝日」に入れる。**国民の祝日ではない日は「休」と書く。** */
+const OFF_MARK: Readonly<Record<OffMark, string>> = { holiday: "・祝", seasonal_break: "・休" };
+
 const weekday = (row: TrendRow): string =>
-  `${WEEKDAYS[row.date.weekday] ?? ""}${row.is_holiday ? "・祝" : ""}`;
+  `${WEEKDAYS[row.date.weekday] ?? ""}${row.off_mark === null ? "" : OFF_MARK[row.off_mark]}`;
 
 const shortDate = (row: TrendRow): string => {
   if (row.days_ahead === 0) return "今日";
