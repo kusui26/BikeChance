@@ -116,8 +116,8 @@ def _scored(*, b0: float, b3: float, model: float, bucket: str | None = "0") -> 
         target="bike",
         h_min=30,
         bucket=bucket,
-        n=50,
-        weight=50.0,
+        n=500,
+        weight=500.0,
         b0=b0,
         b3=b3,
         model=model,
@@ -132,18 +132,18 @@ def _judged(*cells: judging.Scored) -> judging.Judged:
     ("scored", "route", "reason"),
     [
         (_scored(b0=0.2, b3=0.10, model=0.08), gates.TO_LIGHTGBM, judging.PASSED),
-        (_scored(b0=0.2, b3=0.10, model=0.095), gates.TO_B3, judging.BELOW),
+        (_scored(b0=0.2, b3=0.10, model=0.099), gates.TO_B3, judging.BELOW),
         (_scored(b0=0.0005, b3=0.10, model=0.01), gates.TO_B3, judging.EXCLUDED),
     ],
 )
 def test_the_route_follows_the_judgement(scored: judging.Scored, route: str, reason: str) -> None:
-    """セル単位では、**10% 以上なら LightGBM、届かないか判定の対象外なら B3**（契約 35）。"""
+    """セル単位では、**2% 以上なら LightGBM、届かないか判定の対象外なら B3**（契約 35・D-62）。"""
     table = gates.from_judged(
         _judged(scored), VERSION, FOREST_SHA256, ["2026-10-07"], unit=judging.CELL_GATE
     )
     (cell,) = table.cells
     assert (cell.route, cell.reason) == (route, reason)
-    assert (cell.b0, cell.b3, cell.lgbm, cell.n) == (scored.b0, scored.b3, scored.model, 50)
+    assert (cell.b0, cell.b3, cell.lgbm, cell.n) == (scored.b0, scored.b3, scored.model, 500)
 
 
 def test_the_rule_is_burned_in_from_the_judging_side() -> None:
@@ -154,6 +154,7 @@ def test_the_rule_is_burned_in_from_the_judging_side() -> None:
         "reference": judging.REFERENCE,
         "min_improvement": judging.MIN_IMPROVEMENT,
         "judgeable_brier": judging.JUDGEABLE_BRIER,
+        "min_misses": judging.MIN_MISSES,
     }
     assert gates.from_bytes(gates.to_bytes(table)) == table
 
@@ -190,8 +191,8 @@ def _by_bucket(table: gates.GateTable) -> dict[str, gates.GateCell]:
 
 
 def test_a_passing_horizon_spreads_over_its_six_buckets() -> None:
-    """**門を越えた水平は 6 つのバケツすべてが LightGBM**——10% に届かないセルも、行の無いセルも。"""
-    short = _scored(b0=0.2, b3=0.10, model=0.095, bucket="1")  # +5%：セル単位なら B3
+    """**門を越えた水平は 6 つのバケツすべてが LightGBM**——門に届かないセルも、行の無いセルも。"""
+    short = _scored(b0=0.2, b3=0.10, model=0.099, bucket="1")  # +1%：セル単位なら B3
     table = _horizon_table(_horizon(b0=0.2, b3=0.10, model=0.08), short)
     cells = _by_bucket(table)
     assert set(cells) == set(BUCKET_LABELS)  # 表は鍵の順に並ぶ（`build`）
@@ -202,10 +203,10 @@ def test_a_passing_horizon_spreads_over_its_six_buckets() -> None:
 
 def test_the_numbers_are_the_cells_own() -> None:
     """**数字はセルのもの**（行の無いセルは n = 0・Brier 0・改善 None）。理由は水平の判定。"""
-    short = _scored(b0=0.2, b3=0.10, model=0.095, bucket="1")
+    short = _scored(b0=0.2, b3=0.10, model=0.099, bucket="1")
     cells = _by_bucket(_horizon_table(_horizon(b0=0.2, b3=0.10, model=0.08), short))
-    assert (cells["1"].n, cells["1"].b3, cells["1"].lgbm) == (50, 0.10, 0.095)
-    assert cells["1"].improvement == pytest.approx(0.05)
+    assert (cells["1"].n, cells["1"].b3, cells["1"].lgbm) == (500, 0.10, 0.099)
+    assert cells["1"].improvement == pytest.approx(0.01)
     assert (cells["0"].n, cells["0"].b0, cells["0"].b3, cells["0"].lgbm) == (0, 0.0, 0.0, 0.0)
     assert cells["0"].improvement is None
 
@@ -229,14 +230,14 @@ def test_an_unjudgeable_cell_follows_its_horizon_even_if_worse() -> None:
 @pytest.mark.parametrize(
     ("horizon", "reason"),
     [
-        (_horizon(b0=0.2, b3=0.10, model=0.095), judging.BELOW),
+        (_horizon(b0=0.2, b3=0.10, model=0.099), judging.BELOW),
         (_horizon(b0=0.0005, b3=0.10, model=0.01), judging.EXCLUDED),
     ],
 )
 def test_a_horizon_that_does_not_pass_sends_every_bucket_to_b3(
     horizon: judging.Scored, reason: str
 ) -> None:
-    """**門を越えない水平は 6 セルとも B3**——そのセルだけなら 10% を越えていても。"""
+    """**門を越えない水平は 6 セルとも B3**——そのセルだけなら門を越えていても。"""
     good = _scored(b0=0.2, b3=0.10, model=0.05, bucket="0")  # +50%
     table = _horizon_table(horizon, good)
     assert all((one.route, one.reason) == (gates.TO_B3, reason) for one in table.cells)

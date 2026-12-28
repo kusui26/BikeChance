@@ -50,7 +50,7 @@ KIND: Final[str] = "lightgbm-gates"
 #: `models` バケットの許可リストと揃える（0027）。
 CONTENT_TYPE: Final[str] = "application/gzip"
 
-#: 行き先。**LightGBM か B3 の 2 つだけ**（判定の対象外と 10% に届かないセルは B3）。
+#: 行き先。**LightGBM か B3 の 2 つだけ**（判定の対象外と門に届かないセルは B3）。
 TO_LIGHTGBM: Final[str] = "lightgbm"
 TO_B3: Final[str] = "b3"
 
@@ -134,6 +134,7 @@ def rule(unit: str = judging.SERVED_GATE) -> dict[str, object]:
         "reference": judging.REFERENCE,
         "min_improvement": judging.MIN_IMPROVEMENT,
         "judgeable_brier": judging.JUDGEABLE_BRIER,
+        "min_misses": judging.MIN_MISSES,
     }
 
 

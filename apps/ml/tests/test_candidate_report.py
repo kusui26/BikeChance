@@ -28,18 +28,18 @@ def _cell(h_min: int, bucket: str | None, *, b0: float, model: float) -> gates.S
         target="bike",
         h_min=h_min,
         bucket=bucket,
-        n=10,
-        weight=10.0,
+        n=500,
+        weight=500.0,
         b0=b0,
         b3=0.10,
         model=model,
     )
 
 
-#: 越える（+20%）・届かない（+5%）・B3 より悪い（−10%）・判定の対象外（B0 がほぼ 0）の 4 セル。
+#: 越える（+20%）・届かない（+1%）・B3 より悪い（−10%）・判定の対象外（B0 がほぼ 0）の 4 セル。
 CELLS: Final[tuple[gates.Scored, ...]] = (
     _cell(30, "0", b0=0.2, model=0.08),
-    _cell(30, "1", b0=0.2, model=0.095),
+    _cell(30, "1", b0=0.2, model=0.099),
     _cell(30, "2", b0=0.2, model=0.11),
     _cell(5, "11+", b0=0.0005, model=0.01),
 )
@@ -135,10 +135,10 @@ def test_the_gate_counts_are_per_candidate() -> None:
 
 
 def test_the_gate_table_marks_what_goes_to_lightgbm() -> None:
-    """**水平で門を越えたら、届かないセル（+5%）も太字**。B3 より悪いセル（−10%）は例外で太字に
+    """**水平で門を越えたら、届かないセル（+1%）も太字**。B3 より悪いセル（−10%）は例外で太字に
     しない。— は判定の対象外、空欄は行の無いセル。"""
     text = _render(*BOTH)
-    assert "| 30 分 | **+12.50%** | **+20.00%** | **+5.00%** | -10.00% |  |  |  |" in text
+    assert "| 30 分 | **+12.50%** | **+20.00%** | **+1.00%** | -10.00% |  |  |  |" in text
     assert "| 5 分 | — |  |  |  |  |  | — |" in text
 
 
