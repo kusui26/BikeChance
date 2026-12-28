@@ -1,4 +1,4 @@
-import type { Shot } from "@/lib/site/landing";
+import { SHOTS, type Shot } from "@/lib/site/landing";
 import styles from "./site.module.css";
 
 type Props = {
@@ -23,4 +23,27 @@ export const PhoneShot = ({ shot, eager = false }: Props) => (
       decoding="async"
     />
   </div>
+);
+
+/** `site.module.css` の、2 列に並べ始める幅の手前まで。 */
+const NARROW = "(max-width: 759px)";
+
+/** ブラウザの画面の写し。**狭い画面では、スマートフォンで開いた写しに替える**（説明の字は同じ）。 */
+export const BrowserShot = () => (
+  <picture>
+    <source
+      media={NARROW}
+      srcSet={SHOTS.webPhone.src}
+      width={SHOTS.webPhone.width}
+      height={SHOTS.webPhone.height}
+    />
+    <img
+      src={SHOTS.web.src}
+      alt={SHOTS.web.alt}
+      width={SHOTS.web.width}
+      height={SHOTS.web.height}
+      loading="lazy"
+      decoding="async"
+    />
+  </picture>
 );

@@ -76,7 +76,7 @@ const pollText = [...new Set(systems.map((system) => system.poll_interval_s))]
   .join("・");
 
 export const SUPPORT_LEAD = [
-  `BikeChance は、シェアサイクル（${SYSTEM_NAMES_TEXT}）のポートに着いたとき、自転車を借りられる・返せる確率を表示する iPhone アプリです。`,
+  `BikeChance は、シェアサイクル（${SYSTEM_NAMES_TEXT}）のポートに着いたとき、自転車を借りられる・返せる確率を表示する iPhone アプリです。ブラウザでも使えます。`,
 ] as const;
 
 const READ_PROBABILITY: TextSection = {
@@ -126,6 +126,15 @@ const COVERAGE: TextSection = {
   ],
 };
 
+const WEB_VERSION: TextSection = {
+  heading: "iPhone 以外でも使えますか",
+  paragraphs: [
+    "スマートフォンやパソコンのブラウザで使えます。ポートの確率と台数は、アプリと同じものです。英語の画面もあります。お気に入り、行き先の検索、通信できないときの控えは、iPhone アプリだけの機能です。",
+    "行程チェックは、アプリと少し違う確率になることがあります。自転車での所要時間を、アプリは経路から計算し、ブラウザ版は直線距離から概算しているためです。",
+  ],
+  links: [{ label: "ブラウザで使う", href: "/map" }],
+};
+
 const RESERVATION: TextSection = {
   heading: "自転車の予約や、借りる・返す手続きはできますか",
   paragraphs: [
@@ -144,7 +153,7 @@ const LOCATION: TextSection = {
 const FEEDBACK: TextSection = {
   heading: "不具合を知らせるには",
   paragraphs: [
-    "下のお問い合わせ先へ、メールでお知らせください。起きた日時と、お使いの iPhone の機種・iOS の版を書いていただけると、調べやすくなります。",
+    "下のお問い合わせ先へ、メールでお知らせください。起きた日時と、お使いの iPhone の機種・iOS の版（ブラウザで使っているときは、ブラウザの名前と版）を書いていただけると、調べやすくなります。",
     "TestFlight のベータ版をお使いの方は、TestFlight のフィードバックの機能（スクリーンショットを撮ったときなど）からも送れます。",
   ],
 };
@@ -159,6 +168,7 @@ export const SUPPORT_FAQ: readonly TextSection[] = [
   REFERENCE_AND_STALE,
   USUAL_TREND,
   COVERAGE,
+  WEB_VERSION,
   RESERVATION,
   LOCATION,
   FEEDBACK,

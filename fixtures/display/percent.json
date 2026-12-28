@@ -1,0 +1,130 @@
+{
+  "runs": [
+    {
+      "band": "別の手を",
+      "from": 0,
+      "percent": 0,
+      "to": 24
+    },
+    {
+      "band": "別の手を",
+      "from": 25,
+      "percent": 5,
+      "to": 74
+    },
+    {
+      "band": "別の手を",
+      "from": 75,
+      "percent": 10,
+      "to": 124
+    },
+    {
+      "band": "別の手を",
+      "from": 125,
+      "percent": 15,
+      "to": 174
+    },
+    {
+      "band": "別の手を",
+      "from": 175,
+      "percent": 20,
+      "to": 224
+    },
+    {
+      "band": "別の手を",
+      "from": 225,
+      "percent": 25,
+      "to": 274
+    },
+    {
+      "band": "別の手を",
+      "from": 275,
+      "percent": 30,
+      "to": 324
+    },
+    {
+      "band": "別の手を",
+      "from": 325,
+      "percent": 35,
+      "to": 374
+    },
+    {
+      "band": "別の手を",
+      "from": 375,
+      "percent": 40,
+      "to": 424
+    },
+    {
+      "band": "別の手を",
+      "from": 425,
+      "percent": 45,
+      "to": 474
+    },
+    {
+      "band": "別の手を",
+      "from": 475,
+      "percent": 50,
+      "to": 524
+    },
+    {
+      "band": "別の手を",
+      "from": 525,
+      "percent": 55,
+      "to": 575
+    },
+    {
+      "band": "余裕を持って",
+      "from": 576,
+      "percent": 60,
+      "to": 624
+    },
+    {
+      "band": "余裕を持って",
+      "from": 625,
+      "percent": 65,
+      "to": 674
+    },
+    {
+      "band": "余裕を持って",
+      "from": 675,
+      "percent": 70,
+      "to": 724
+    },
+    {
+      "band": "余裕を持って",
+      "from": 725,
+      "percent": 75,
+      "to": 774
+    },
+    {
+      "band": "余裕を持って",
+      "from": 775,
+      "percent": 80,
+      "to": 824
+    },
+    {
+      "band": "ほぼ大丈夫",
+      "from": 825,
+      "percent": 85,
+      "to": 874
+    },
+    {
+      "band": "ほぼ大丈夫",
+      "from": 875,
+      "percent": 90,
+      "to": 924
+    },
+    {
+      "band": "ほぼ大丈夫",
+      "from": 925,
+      "percent": 95,
+      "to": 974
+    },
+    {
+      "band": "ほぼ大丈夫",
+      "from": 975,
+      "percent": 99,
+      "to": 1000
+    }
+  ]
+}

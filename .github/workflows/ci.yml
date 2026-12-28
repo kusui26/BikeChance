@@ -76,18 +76,22 @@ jobs:
         # 本質的な不変条件は「外向きの fetch を呼ぶのは決めたモジュールだけ」で、
         # そこから Response を返さない限りトークン付き URL は外に出ない。こちらを機械で守る。
         #
-        # 許すのは 2 つだけ。
+        # 許すのは 3 つだけ。
         #   odpt-fetch.ts    ODPT。トークンがクエリに載る（W1-21 の封じ込め対象）
         #   weather-fetch.ts Open-Meteo。API キーが要らないため封じ込めるものは無いが、
         #                    外向きの通信を一望できる状態を保つために同じ規律に入れる
-        # 3 つ目を足すときは、なぜそこから外へ出す必要があるかをこのコメントに書くこと。
+        #   map/v1-fetch.ts  Web アプリ（D-61）。**ブラウザの中から、このサイト自身の `/v1` を読む**。
+        #                    外へは出ない（URL は `/v1/` で始まる型で、CSP でも相手を絞っている）。
+        #                    サーバーのコードから読み込まない
+        # 4 つ目を足すときは、なぜそこから外へ出す必要があるかをこのコメントに書くこと。
         run: |
           if git grep -nIE '(^|[^A-Za-z0-9_$.])fetch\(' \
               -- 'apps/web/lib' 'apps/web/app' \
                  ':!*.test.ts' \
                  ':!apps/web/lib/jobs/odpt-fetch.ts' \
-                 ':!apps/web/lib/jobs/weather-fetch.ts'; then
-            echo "::error::外向きの fetch は odpt-fetch.ts / weather-fetch.ts の中だけで呼んでください（W1-21）"
+                 ':!apps/web/lib/jobs/weather-fetch.ts' \
+                 ':!apps/web/lib/map/v1-fetch.ts'; then
+            echo "::error::外向きの fetch は odpt-fetch.ts / weather-fetch.ts / map/v1-fetch.ts の中だけで呼んでください（W1-21）"
             exit 1
           fi
           echo "OK: 検出なし"

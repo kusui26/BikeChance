@@ -1,5 +1,5 @@
 /** 公開 API `/v1` のスキーマ。iOS / Web / テストがこの型を共有する。 */
-import { z } from "zod";
+import * as z from "zod";
 import { DOW_TYPES } from "./calendar";
 import { SYSTEM_IDS, TREND_DAYS, TREND_HOURS_PER_DAY } from "./constants";
 

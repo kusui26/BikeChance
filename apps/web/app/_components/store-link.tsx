@@ -9,5 +9,7 @@ export const StoreLink = () => (
 );
 
 export const StoreNote = () => (
-  <p className={styles.note}>無料・会員登録なし。iOS {MIN_IOS_MAJOR} 以上の iPhone で使えます。</p>
+  <p className={styles.note}>
+    無料・会員登録なし。アプリは iOS {MIN_IOS_MAJOR} 以上の iPhone で使えます。
+  </p>
 );

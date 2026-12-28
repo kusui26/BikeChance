@@ -5,8 +5,10 @@
  * アプリの言葉だけが変わると、ページは**黙って画面と違うことを案内する**ので、ここで突き合わせる。
  */
 import { describe, expect, it } from "vitest";
+import { UI } from "../map/ui-copy";
 import { APP_STORE_URL, MIN_IOS_MAJOR } from "./app-store";
-import { BANDS, GUIDE_ENGLISH, GUIDE_STEPS } from "./guide";
+import { BANDS, GUIDE_ENGLISH, GUIDE_STEPS, GUIDE_WEB } from "./guide";
+import { WEB_BAND } from "./landing";
 import { PRIVACY_POLICY_SECTIONS } from "./privacy-policy";
 import { GUIDE_FAQ, SUPPORT_FAQ } from "./support";
 import { iosFile, swiftSources } from "./swift-sources";
@@ -41,6 +43,33 @@ const GUIDE_LABELS = [
   "ここから行程をチェック",
   "予約・利用は公式アプリで",
 ] as const;
+
+/** 使い方の「ブラウザで使うとき」が「」で引く言葉。 */
+describe("ブラウザ版の案内は、Web アプリの画面の言葉と決まりのとおり（D-61）", () => {
+  const webText = GUIDE_WEB.paragraphs.join("\n");
+
+  it("ボタンと見出しの字", () => {
+    expect(webText).toContain(`「${UI.ja.play}」`);
+    expect(webText).toContain(`「${UI.ja.list_title}」`);
+    expect(WEB_BAND.text).toContain(`「${UI.ja.play}」`);
+  });
+
+  it("開いたときの時刻と、選べる範囲", () => {
+    expect(webText).toContain("開くと、30 分後に着いたときの確率が");
+    expect(webText).toContain("5 分後から 3 時間後まで選べます");
+  });
+
+  it("**iPhone アプリだけの機能は、使い方とサポートで同じに書く**", () => {
+    const only =
+      "お気に入り、行き先の検索、通信できないときの控えは、iPhone アプリだけの機能です。";
+    expect(webText).toContain(only);
+    expect(textOf(SUPPORT_FAQ)).toContain(only);
+  });
+
+  it("**サポートとプライバシーのページに、ほかの会社の OS の名前を書かない**（App Store の審査でも読まれる）", () => {
+    expect(textOf([...PRIVACY_POLICY_SECTIONS, ...SUPPORT_FAQ])).not.toMatch(/Android|Windows/);
+  });
+});
 
 describe("使い方のページは、画面の言葉と決まりのとおりに書く（D-60）", () => {
   it.each(GUIDE_LABELS)("「%s」", (label) => {

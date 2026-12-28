@@ -105,7 +105,7 @@ describe("サポートの文は、動いている作りと一致する", () => {
 
   it("**冒頭は配り方を書かない**（審査の前にも後にも読まれる。W12-02）", () => {
     const lead = SUPPORT_LEAD.join("\n");
-    expect(lead).toContain("iPhone アプリです。");
+    expect(lead).toContain("iPhone アプリです。ブラウザでも使えます。");
     expect(lead).not.toContain("TestFlight");
     expect(lead).not.toContain("ベータ");
     expect(lead).not.toContain("App Store");
